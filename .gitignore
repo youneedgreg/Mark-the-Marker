@@ -1,0 +1,20 @@
+node_modules/
+.next/
+out/
+runs/
+exports/
+*.tsbuildinfo
+next-env.d.ts
+.DS_Store
+
+# secrets: every env file except the template
+.env*
+!.env.example
+
+# local notes, media and scripts (never committed)
+*.local.md
+*.local.*
+media.local/
+scripts.local/
+.claude/
+.vercel/

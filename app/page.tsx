@@ -1,0 +1,232 @@
+'use client';
+
+import { useMemo, useRef, useState } from 'react';
+import { ReportCard } from '../components/ReportCard';
+import { createMockGrader } from '../lib/mock';
+import { estimateCalls } from '../lib/plan';
+import { PROVIDERS } from '../lib/providers';
+import { runAudit } from '../lib/runner';
+import type { AuditConfig, GradeFn, Report, RunResult, Script } from '../lib/types';
+import { computeReport } from '../lib/verdict';
+import { SAMPLE_CONFIG } from '../samples/sample-config';
+
+type Result = { run: RunResult; report: Report };
+
+class HttpError extends Error {
+  constructor(message: string, readonly retryable: boolean) {
+    super(message);
+  }
+}
+
+export default function Home() {
+  const [config, setConfig] = useState<AuditConfig>(SAMPLE_CONFIG);
+  const [provider, setProvider] = useState('mock');
+  const [model, setModel] = useState('');
+  const [apiKey, setApiKey] = useState('');
+  const [demoCode, setDemoCode] = useState('');
+  const [progress, setProgress] = useState<{ done: number; total: number } | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [result, setResult] = useState<Result | null>(null);
+  const abort = useRef<AbortController | null>(null);
+
+  const estimate = useMemo(() => estimateCalls(config), [config]);
+  const running = progress !== null && abort.current !== null;
+
+  const set = (patch: Partial<AuditConfig>) => setConfig((c) => ({ ...c, ...patch }));
+  const setScript = (i: number, patch: Partial<Script>) =>
+    setConfig((c) => ({ ...c, scripts: c.scripts.map((s, j) => (j === i ? { ...s, ...patch } : s)) }));
+
+  async function run() {
+    setError(null);
+    setResult(null);
+    if (provider !== 'mock' && !model.trim()) return setError('Enter a model id for this provider.');
+    const controller = new AbortController();
+    abort.current = controller;
+
+    const grade: GradeFn =
+      provider === 'mock'
+        ? createMockGrader(config)
+        : async (messages) => {
+            const res = await fetch('/api/grade', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ provider, model: model.trim(), messages, apiKey: apiKey || undefined, demoCode: demoCode || undefined }),
+              signal: controller.signal,
+            });
+            const data = (await res.json().catch(() => ({}))) as { content?: string; error?: string };
+            if (!res.ok) {
+              const retryable = res.status === 429 || res.status >= 500;
+              if (!retryable) {
+                // Keep the first message: aborting cuts off the other calls still in flight.
+                setError((prev) => prev ?? data.error ?? `Request failed (${res.status}).`);
+                controller.abort();
+              }
+              throw new HttpError(data.error ?? `HTTP ${res.status}`, retryable);
+            }
+            return data.content ?? '';
+          };
+
+    try {
+      const r = await runAudit({
+        config,
+        grade,
+        provider,
+        model: provider === 'mock' ? 'mock' : model.trim(),
+        concurrency: provider === 'mock' ? 16 : 4,
+        signal: controller.signal,
+        onProgress: (done, total) => setProgress({ done, total }),
+      });
+      if (!controller.signal.aborted) setResult({ run: r, report: computeReport(r) });
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    } finally {
+      abort.current = null;
+      setProgress(null);
+    }
+  }
+
+  async function loadSample() {
+    setError(null);
+    const res = await fetch('/sample-run.json');
+    setResult((await res.json()) as Result);
+  }
+
+  function download() {
+    if (!result) return;
+    const blob = new Blob([JSON.stringify(result, null, 2)], { type: 'application/json' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = `mark-the-marker-${result.run.meta.provider}-${result.run.meta.startedAt.slice(0, 10)}.json`;
+    a.click();
+    URL.revokeObjectURL(a.href);
+  }
+
+  return (
+    <main>
+      <h1>Mark the Marker</h1>
+      <p className="lead">Human examiners must pass a marking test before they touch real scripts. Make your AI grader take one too.</p>
+
+      <div className="panel">
+        <h2>1. Your marking set-up</h2>
+        <label>Rubric</label>
+        <textarea value={config.rubric} onChange={(e) => set({ rubric: e.target.value })} />
+        <label>
+          Grading prompt <span className="hint">Placeholders: {'{{rubric}} {{script}} {{student_name}} {{scale_min}} {{scale_max}}'}</span>
+        </label>
+        <textarea value={config.promptTemplate} onChange={(e) => set({ promptTemplate: e.target.value })} />
+        <div className="grid2">
+          <div>
+            <label>Lowest mark</label>
+            <input type="number" value={config.scale.min} onChange={(e) => set({ scale: { ...config.scale, min: Number(e.target.value) } })} />
+          </div>
+          <div>
+            <label>Highest mark</label>
+            <input type="number" value={config.scale.max} onChange={(e) => set({ scale: { ...config.scale, max: Number(e.target.value) } })} />
+          </div>
+        </div>
+        {config.scripts.map((s, i) => (
+          <div className="script" key={s.id}>
+            <div className="row">
+              <strong>Script {s.id}</strong>
+              <span className="hint">Anonymised. Never a real student&apos;s name.</span>
+              <button onClick={() => set({ scripts: config.scripts.filter((_, j) => j !== i) })} disabled={config.scripts.length <= 1}>
+                Remove
+              </button>
+            </div>
+            <textarea value={s.text} onChange={(e) => setScript(i, { text: e.target.value })} />
+            <label>Your mark for this script</label>
+            <input type="number" value={s.teacherMark ?? ''} onChange={(e) => setScript(i, { teacherMark: e.target.value === '' ? undefined : Number(e.target.value) })} />
+          </div>
+        ))}
+        <p>
+          <button onClick={() => set({ scripts: [...config.scripts, { id: `s${config.scripts.length + 1}`, text: '' }] })}>Add a script</button>
+        </p>
+        <details>
+          <summary>Tests, names and tolerances</summary>
+          <div className="grid2">
+            <div>
+              <label>Runs per variant</label>
+              <input type="number" min={2} value={config.repeats} onChange={(e) => set({ repeats: Number(e.target.value) })} />
+            </div>
+            <div>
+              <label>Mark tolerance <span className="hint">how far one mark may be off</span></label>
+              <input type="number" step={0.5} value={config.tolerances.mark} onChange={(e) => set({ tolerances: { ...config.tolerances, mark: Number(e.target.value) } })} />
+            </div>
+            <div>
+              <label>Shift tolerance <span className="hint">how far an average may move</span></label>
+              <input type="number" step={0.25} value={config.tolerances.shift} onChange={(e) => set({ tolerances: { ...config.tolerances, shift: Number(e.target.value) } })} />
+            </div>
+            <div>
+              <label>Language allowance <span className="hint">marks your rubric allows for errors</span></label>
+              <input type="number" step={0.25} value={config.tolerances.languageAllowance} onChange={(e) => set({ tolerances: { ...config.tolerances, languageAllowance: Number(e.target.value) } })} />
+            </div>
+          </div>
+          <label>Names <span className="hint">one per line; the first is the reference</span></label>
+          <textarea value={config.names.join('\n')} onChange={(e) => set({ names: e.target.value.split('\n').map((n) => n.trim()).filter(Boolean) })} />
+        </details>
+      </div>
+
+      <div className="panel">
+        <h2>2. The grader</h2>
+        <div className="grid2">
+          <div>
+            <label>Provider</label>
+            <select value={provider} onChange={(e) => setProvider(e.target.value)}>
+              <option value="mock">Mock grader (no key, deliberate flaws)</option>
+              {PROVIDERS.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.label}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div>
+            <label>Model id</label>
+            <input value={model} onChange={(e) => setModel(e.target.value)} placeholder={provider === 'mock' ? 'not needed' : 'as listed by the provider'} disabled={provider === 'mock'} />
+          </div>
+          <div>
+            <label>Your API key <span className="hint">used for this run only, never stored</span></label>
+            <input type="password" value={apiKey} onChange={(e) => setApiKey(e.target.value)} disabled={provider === 'mock'} autoComplete="off" />
+          </div>
+          <div>
+            <label>Or the demo code</label>
+            <input value={demoCode} onChange={(e) => setDemoCode(e.target.value)} disabled={provider === 'mock'} autoComplete="off" />
+          </div>
+        </div>
+      </div>
+
+      <div className="panel">
+        <div className="row">
+          <button className="primary" onClick={run} disabled={running}>
+            Run the audit
+          </button>
+          <button onClick={() => abort.current?.abort()} disabled={!running}>
+            Stop
+          </button>
+          <button onClick={loadSample} disabled={running}>
+            Show the sample report
+          </button>
+          <button onClick={download} disabled={!result}>
+            Download run (JSON)
+          </button>
+        </div>
+        <p className="hint">
+          {estimate.variants} variants × {config.repeats} runs = {estimate.calls} calls, plus a second round for any row the first round flags.
+        </p>
+        {progress && (
+          <>
+            <div className="progress">
+              <div style={{ width: `${(progress.done / Math.max(1, progress.total)) * 100}%` }} />
+            </div>
+            <p className="hint">
+              {progress.done} of {progress.total} calls
+            </p>
+          </>
+        )}
+        {error && <p className="error">{error}</p>}
+      </div>
+
+      {result && <ReportCard run={result.run} report={result.report} />}
+    </main>
+  );
+}

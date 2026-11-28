@@ -1,0 +1,41 @@
+{
+  "name": "mark-the-marker",
+  "version": "0.1.0",
+  "private": true,
+  "description": "A test bench that audits an AI essay grader before it marks real students.",
+  "license": "MIT",
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "dev": "next dev",
+    "build": "next build",
+    "start": "next start",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "typecheck": "tsc --noEmit",
+    "audit": "tsx scripts/audit.ts",
+    "audit:mock": "tsx scripts/audit.ts --provider mock",
+    "export:docx": "tsx scripts/export-docx.ts",
+    "check:docx": "tsx scripts/check-docx.ts",
+    "sample:run": "tsx scripts/audit.ts --provider mock --out public/sample-run.json",
+    "calibrate": "tsx scripts/calibrate.ts"
+  },
+  "dependencies": {
+    "docx": "9.16.0",
+    "mammoth": "1.13.0",
+    "next": "16.4.6",
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
+  },
+  "devDependencies": {
+    "@types/node": "22.20.5",
+    "@types/react": "19.3.0",
+    "@types/react-dom": "19.3.0",
+    "tsx": "4.23.15",
+    "typescript": "5.9.3",
+    "vite": "8.3.8",
+    "vitest": "5.1.1"
+  }
+}
