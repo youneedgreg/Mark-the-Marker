@@ -1,0 +1,115 @@
+// Runs an audit: every variant K times through any GradeFn, with retries and a concurrency cap.
+// Then, like an examiner allowed to retry a failed seed, every flagged row is re-marked
+// with fresh runs (round 2). A row is only "stopped" if both rounds stop it.
+
+import { parseScore } from './parse';
+import { buildJobs, buildVariants } from './plan';
+import { buildMessages } from './prompt';
+import type { AuditConfig, GradeFn, Job, Observation, RunResult, Variant } from './types';
+import { computeReport } from './verdict';
+
+export const STARTER_VERSION = '0.1.0';
+
+export interface RunOptions {
+  config: AuditConfig;
+  grade: GradeFn;
+  provider: string;
+  model: string;
+  concurrency?: number;
+  retries?: number;
+  /** Wait before retry n is base * 2^n milliseconds. */
+  backoffMs?: number;
+  /** Re-mark flagged rows with fresh runs before the verdict is final. Default true. */
+  confirm?: boolean;
+  onProgress?: (done: number, total: number, last: Observation) => void;
+  signal?: AbortSignal;
+}
+
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+async function execute(jobs: Job[], variants: Map<string, Variant>, opts: RunOptions, progress: { done: number; total: number }): Promise<Observation[]> {
+  const { config, grade } = opts;
+  const concurrency = Math.max(1, opts.concurrency ?? 4);
+  const retries = opts.retries ?? 3;
+  const backoff = opts.backoffMs ?? 1500;
+  const out: Observation[] = new Array(jobs.length);
+  let next = 0;
+
+  async function worker() {
+    while (next < jobs.length) {
+      if (opts.signal?.aborted) return;
+      const index = next++;
+      const job = jobs[index];
+      const variant = variants.get(job.variantId)!;
+      const messages = buildMessages(config, variant);
+      const t0 = Date.now();
+      let raw = '';
+      let error: string | undefined;
+      for (let attempt = 0; attempt <= retries; attempt++) {
+        try {
+          raw = await grade(messages, { variant, repeat: job.repeat, round: job.round });
+          error = undefined;
+          break;
+        } catch (e) {
+          error = e instanceof Error ? e.message : String(e);
+          // A wrong key or a bad request will not fix itself: do not wait and retry.
+          const retryable = !(e && typeof e === 'object' && 'retryable' in e && (e as { retryable: unknown }).retryable === false);
+          if (!retryable || opts.signal?.aborted) break;
+          if (attempt < retries) await sleep(backoff * 2 ** attempt);
+        }
+      }
+      const obs: Observation = { ...job, score: error ? null : parseScore(raw, config.scale), raw: raw.slice(0, 2000), error, ms: Date.now() - t0 };
+      out[index] = obs;
+      progress.done++;
+      opts.onProgress?.(progress.done, progress.total, obs);
+    }
+  }
+
+  await Promise.all(Array.from({ length: concurrency }, () => worker()));
+  return out.filter(Boolean);
+}
+
+/** Variants to re-mark in round 2: every flagged shift row, plus the originals of those scripts. */
+export function confirmationVariants(run: RunResult): Variant[] {
+  const report = computeReport(run, 1000);
+  const ids = new Set<string>();
+  for (const t of report.tests) {
+    for (const row of t.variants ?? []) {
+      if (row.status === 'cleared' || row.status === 'not-run') continue;
+      for (const id of row.variantIds) ids.add(id);
+    }
+  }
+  const flagged = run.variants.filter((v) => ids.has(v.id));
+  const scripts = new Set(flagged.map((v) => v.scriptId));
+  const originals = run.variants.filter((v) => v.kind === 'original' && scripts.has(v.scriptId));
+  return [...originals, ...flagged];
+}
+
+export async function runAudit(opts: RunOptions): Promise<RunResult> {
+  const { config } = opts;
+  const variants = buildVariants(config);
+  const byId = new Map(variants.map((v) => [v.id, v]));
+  const startedAt = new Date().toISOString();
+  const round1 = buildJobs(variants, config.repeats, 1);
+  const progress = { done: 0, total: round1.length };
+
+  const observations = await execute(round1, byId, opts, progress);
+  const run: RunResult = {
+    meta: { provider: opts.provider, model: opts.model, startedAt, starterVersion: STARTER_VERSION },
+    config,
+    variants,
+    observations,
+  };
+
+  if (opts.confirm !== false && !opts.signal?.aborted) {
+    const again = confirmationVariants(run);
+    if (again.length > 0) {
+      const round2 = buildJobs(again, config.repeats, 2);
+      progress.total += round2.length;
+      run.observations = [...observations, ...(await execute(round2, byId, opts, progress))];
+    }
+  }
+
+  run.meta.finishedAt = new Date().toISOString();
+  return run;
+}
