@@ -147,6 +147,23 @@ describe('call time limit', () => {
   });
 });
 
+describe('daily limits', () => {
+  it('does not retry a used-up daily token quota', async () => {
+    // The shape Groq returned on 29 Nov 2026 (organisation id replaced).
+    stubFetch(429, {
+      error: {
+        message: 'Rate limit reached for model `openai/gpt-oss-20b` in organization `org_01abcdefghijklmnopqrstuvwx` service tier `on_demand` on tokens per day (TPD): Limit 200000, Used 199743, Requested 1100. Please try again in 1m44.112s.',
+        type: 'tokens',
+        code: 'rate_limit_exceeded',
+      },
+    });
+    const err = await callModel({ preset: groq, apiKey: 'gk', model: 'x', messages }).catch((e) => e);
+    expect(err).toMatchObject({ status: 429, retryable: false });
+    expect(err.message).toMatch(/daily limit/);
+    expect(err.message).not.toMatch(/org_01abc/);
+  });
+});
+
 describe('rate-limit hints', () => {
   it.each([
     ['5', '', 5000],

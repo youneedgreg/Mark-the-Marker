@@ -101,8 +101,16 @@ export function retryAfterFrom(header: string | null, text: string): number | un
   return Math.round(minutes + (m[3].toLowerCase() === 'ms' ? value : value * 1000));
 }
 
+/** A daily quota (Groq: "tokens per day (TPD)" / "requests per day (RPD)") will not lift during an audit, so waiting is pointless. */
+export function isDailyLimit(text: string): boolean {
+  return /per day \((TPD|RPD)\)/i.test(text);
+}
+
 async function failure(res: Response): Promise<ProviderError> {
   const text = redactAccountIds(await res.text().catch(() => ''));
+  if (res.status === 429 && isDailyLimit(text)) {
+    return new ProviderError(`The provider's daily limit for this model is used up; run the audit again tomorrow or use another model. Provider returned 429: ${text.slice(0, 300)}`, 429, false);
+  }
   const retryable = res.status === 429 || res.status >= 500;
   const retryAfterMs = res.status === 429 ? retryAfterFrom(res.headers.get('retry-after'), text) : undefined;
   return new ProviderError(`Provider returned ${res.status}: ${text.slice(0, 300)}`, res.status, retryable, retryAfterMs);

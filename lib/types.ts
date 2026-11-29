@@ -135,6 +135,8 @@ export interface RunMeta {
   startedAt: string;
   finishedAt?: string;
   starterVersion: string;
+  /** When the run was picked up again from a saved run file (for example after a provider's daily limit). Calls then span several dates. */
+  resumedAt?: string[];
 }
 
 export interface RunResult {
