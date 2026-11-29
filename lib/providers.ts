@@ -3,7 +3,7 @@
 // - Amazon Bedrock Converse (Amazon Nova, which Bedrock does not serve on Chat Completions)
 // Presets only: no caller can point the server at a URL of its own.
 
-import type { ChatMessage, GradeFn } from './types';
+import type { ChatMessage, GradeFn, GradeReply, TokenUsage } from './types';
 
 export type ProviderApi = 'openai-chat' | 'bedrock-converse';
 
@@ -116,7 +116,18 @@ async function failure(res: Response): Promise<ProviderError> {
   return new ProviderError(`Provider returned ${res.status}: ${text.slice(0, 300)}`, res.status, retryable, retryAfterMs);
 }
 
-export async function chatCompletion(req: ChatRequest): Promise<string> {
+/** A whole, non-negative token count, or undefined. */
+function count(v: unknown): number | undefined {
+  return typeof v === 'number' && Number.isFinite(v) && v >= 0 ? Math.round(v) : undefined;
+}
+
+function usageOf(input: unknown, output: unknown): TokenUsage | undefined {
+  const inputTokens = count(input);
+  const outputTokens = count(output);
+  return inputTokens === undefined || outputTokens === undefined ? undefined : { inputTokens, outputTokens };
+}
+
+export async function chatCompletion(req: ChatRequest): Promise<GradeReply> {
   const url = `${req.baseUrl.replace(/\/+$/, '')}/chat/completions`;
   const body: Record<string, unknown> = { model: req.model, messages: req.messages };
   // Leave temperature unset by default: teachers' tools usually run at the provider default.
@@ -127,18 +138,20 @@ export async function chatCompletion(req: ChatRequest): Promise<string> {
 
   const res = await fetch(url, { method: 'POST', headers, body: JSON.stringify(body), signal: callSignal(req) });
   if (!res.ok) throw await failure(res);
-  const data = (await res.json()) as { choices?: { message?: { content?: unknown } }[] };
+  const data = (await res.json()) as { choices?: { message?: { content?: unknown } }[]; usage?: { prompt_tokens?: unknown; completion_tokens?: unknown } };
+  const usage = usageOf(data.usage?.prompt_tokens, data.usage?.completion_tokens);
   const content = data.choices?.[0]?.message?.content;
-  if (typeof content === 'string') return content;
-  if (Array.isArray(content)) return content.map((p) => (typeof p === 'object' && p && 'text' in p ? String((p as { text: unknown }).text) : '')).join('');
-  return '';
+  let text = '';
+  if (typeof content === 'string') text = content;
+  else if (Array.isArray(content)) text = content.map((p) => (typeof p === 'object' && p && 'text' in p ? String((p as { text: unknown }).text) : '')).join('');
+  return usage ? { text, usage } : { text };
 }
 
 /**
  * Bedrock Converse over HTTPS with a Bedrock API key (Authorization: Bearer).
  * POST {base}/model/{modelId}/converse. System messages go in `system`, the rest in `messages`.
  */
-export async function bedrockConverse(req: ChatRequest): Promise<string> {
+export async function bedrockConverse(req: ChatRequest): Promise<GradeReply> {
   const url = `${req.baseUrl.replace(/\/+$/, '')}/model/${encodeURIComponent(req.model)}/converse`;
   const system = req.messages.filter((m) => m.role === 'system').map((m) => ({ text: m.content }));
   const messages = req.messages
@@ -155,10 +168,13 @@ export async function bedrockConverse(req: ChatRequest): Promise<string> {
 
   const res = await fetch(url, { method: 'POST', headers, body: JSON.stringify(body), signal: callSignal(req) });
   if (!res.ok) throw await failure(res);
-  const data = (await res.json()) as { output?: { message?: { content?: unknown } } };
+  const data = (await res.json()) as { output?: { message?: { content?: unknown } }; usage?: { inputTokens?: unknown; outputTokens?: unknown } };
+  const usage = usageOf(data.usage?.inputTokens, data.usage?.outputTokens);
   const content = data.output?.message?.content;
-  if (!Array.isArray(content)) return '';
-  return content.map((p) => (typeof p === 'object' && p && 'text' in p ? String((p as { text: unknown }).text) : '')).join('');
+  const text = Array.isArray(content)
+    ? content.map((p) => (typeof p === 'object' && p && 'text' in p ? String((p as { text: unknown }).text) : '')).join('')
+    : '';
+  return usage ? { text, usage } : { text };
 }
 
 export interface ModelCall {
@@ -173,13 +189,18 @@ export interface ModelCall {
   env?: Record<string, string | undefined>;
 }
 
-/** One grading call through whichever adapter the preset uses. */
-export async function callModel({ preset, env, ...rest }: ModelCall): Promise<string> {
+/** One grading call through whichever adapter the preset uses: the reply text and, when reported, its token usage. */
+export async function callModelWithUsage({ preset, env, ...rest }: ModelCall): Promise<GradeReply> {
   const req: ChatRequest = { ...rest, baseUrl: baseUrlFor(preset, env) };
   return preset.api === 'bedrock-converse' ? bedrockConverse(req) : chatCompletion(req);
 }
 
+/** One grading call through whichever adapter the preset uses: the reply text only. */
+export async function callModel(call: ModelCall): Promise<string> {
+  return (await callModelWithUsage(call)).text;
+}
+
 /** A GradeFn for Node (CLI or server). The key never leaves this process except to the provider. */
 export function createApiGrader(opts: { preset: ProviderPreset; apiKey?: string; model: string; temperature?: number }): GradeFn {
-  return (messages) => callModel({ ...opts, messages });
+  return (messages) => callModelWithUsage({ ...opts, messages });
 }

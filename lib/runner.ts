@@ -5,7 +5,7 @@
 import { parseScore } from './parse';
 import { buildJobs, buildVariants } from './plan';
 import { buildMessages } from './prompt';
-import type { AuditConfig, GradeFn, Job, Observation, RunResult, Variant } from './types';
+import type { AuditConfig, GradeFn, Job, Observation, RunResult, TokenUsage, Variant } from './types';
 import { computeReport } from './verdict';
 
 export const STARTER_VERSION = '0.1.0';
@@ -75,6 +75,7 @@ async function execute(jobs: Job[], variants: Map<string, Variant>, opts: RunOpt
       const messages = buildMessages(config, variant);
       const t0 = Date.now();
       let raw = '';
+      let usage: TokenUsage | undefined;
       let error: string | undefined;
       let attempt = 0;
       let limited = 0;
@@ -83,7 +84,9 @@ async function execute(jobs: Job[], variants: Map<string, Variant>, opts: RunOpt
       let lastRetryable: unknown;
       for (;;) {
         try {
-          raw = await grade(messages, { variant, repeat: job.repeat, round: job.round });
+          const reply = await grade(messages, { variant, repeat: job.repeat, round: job.round });
+          raw = typeof reply === 'string' ? reply : reply.text;
+          usage = typeof reply === 'string' ? undefined : reply.usage;
           error = undefined;
           break;
         } catch (e) {
@@ -114,7 +117,7 @@ async function execute(jobs: Job[], variants: Map<string, Variant>, opts: RunOpt
           attempt++;
         }
       }
-      const obs: Observation = { ...job, score: error ? null : parseScore(raw, config.scale), raw: raw.slice(0, 2000), error, ms: Date.now() - t0 };
+      const obs: Observation = { ...job, score: error ? null : parseScore(raw, config.scale), raw: raw.slice(0, 2000), error, ms: Date.now() - t0, ...(usage ? { usage } : {}) };
       // A quota the provider will not lift today (it refuses a rate limit as not worth retrying): stop calling.
       if (error && lastStatus === 429 && lastRetryable === false) halted = true;
       out[index] = obs;
