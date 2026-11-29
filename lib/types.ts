@@ -186,6 +186,9 @@ export interface Report {
   verdictText: string;
   tests: TestResult[];
   calls: number;
+  /** Calls that never got a reply (provider refused, rate limit outlasted the retries, network). */
+  failed: number;
+  /** Replies with no readable mark, out of the calls that got a reply. */
   unreadable: number;
   unreadableRate: number;
   notes: string[];
