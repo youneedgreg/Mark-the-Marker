@@ -2,7 +2,7 @@
 // The route never stores or logs the prompt, the script or the key.
 
 import { NextResponse } from 'next/server';
-import { chatCompletion, findProvider, ProviderError } from '../../../lib/providers';
+import { callModel, findProvider, ProviderError } from '../../../lib/providers';
 import type { ChatMessage } from '../../../lib/types';
 
 export const runtime = 'nodejs';
@@ -50,7 +50,7 @@ export async function POST(req: Request) {
   }
 
   try {
-    const content = await chatCompletion({ baseUrl: preset.baseUrl, apiKey, model, messages });
+    const content = await callModel({ preset, apiKey, model, messages });
     return NextResponse.json({ content });
   } catch (e) {
     if (e instanceof ProviderError) return bad(e.status === 429 ? 429 : e.retryable ? 502 : 400, e.message);

@@ -1,7 +1,7 @@
 // Command-line audit. Examples:
 //   npm run audit:mock
-//   npm run audit -- --provider openrouter --model <model-id>
-//   npm run audit -- --provider gemini --model <model-id> --config my-config.json --repeats 3
+//   npm run audit -- --provider groq --model <model-id>
+//   npm run audit -- --provider bedrock --model <model-or-inference-profile-id> --repeats 3
 // Keys come from .env.local (see .env.example). Output: runs/<time>-<provider>.json and .md
 
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
@@ -41,7 +41,7 @@ if (providerId === 'mock') {
   if (!model) throw new Error('Pass --model <id>. Check the provider\'s model list on Day 1.');
   const apiKey = preset.keyEnv ? process.env[preset.keyEnv] : undefined;
   if (preset.keyEnv && !apiKey) throw new Error(`Set ${preset.keyEnv} in .env.local`);
-  grade = createApiGrader({ baseUrl: preset.baseUrl, apiKey, model });
+  grade = createApiGrader({ preset, apiKey, model });
 }
 
 const est = estimateCalls(config);
