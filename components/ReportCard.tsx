@@ -36,7 +36,7 @@ export function ReportCard({ run, report }: { run: RunResult; report: Report }) 
       <div className={`verdict ${report.verdict}`}>
         <h2>{report.verdictText}</h2>
         <p>
-          {run.config.title} · {run.meta.provider} / {run.meta.model} · {run.config.scripts.length} scripts × {run.config.repeats} runs · {report.calls} calls
+          {run.config.title} · {run.meta.provider} / {run.meta.model} · {run.config.scripts.length} script{run.config.scripts.length === 1 ? '' : 's'} × {run.config.repeats} runs · {report.calls} calls
         </p>
       </div>
       {report.tests.map((t) => (

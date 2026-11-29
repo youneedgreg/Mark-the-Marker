@@ -1,7 +1,8 @@
 'use client';
 
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { ReportCard } from '../components/ReportCard';
+import { DEMO_GRADERS, quickAuditConfig } from '../lib/demo';
 import { createMockGrader } from '../lib/mock';
 import { estimateCalls } from '../lib/plan';
 import { PROVIDERS } from '../lib/providers';
@@ -10,7 +11,9 @@ import type { AuditConfig, GradeFn, Report, RunResult, Script } from '../lib/typ
 import { computeReport } from '../lib/verdict';
 import { SAMPLE_CONFIG } from '../samples/sample-config';
 
-type Result = { run: RunResult; report: Report };
+type Result = { run: RunResult; report: Report; saved?: boolean };
+
+type Plan = { config: AuditConfig; provider: string; model: string; apiKey: string; demoCode: string; from: 'quick' | 'full' };
 
 class HttpError extends Error {
   constructor(message: string, readonly status: number, readonly retryable: boolean, readonly retryAfterMs?: number) {
@@ -27,19 +30,32 @@ export default function Home() {
   const [progress, setProgress] = useState<{ done: number; total: number } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<Result | null>(null);
+  const [quickModel, setQuickModel] = useState(DEMO_GRADERS[0].model);
+  const [quickCode, setQuickCode] = useState('');
+  const [from, setFrom] = useState<'quick' | 'full'>('full');
   const abort = useRef<AbortController | null>(null);
+  const reportRef = useRef<HTMLDivElement | null>(null);
+
+  // Bring a finished report into view: the page is long and the buttons sit far above it.
+  useEffect(() => {
+    if (result) reportRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }, [result]);
 
   const estimate = useMemo(() => estimateCalls(config), [config]);
+  const quickEstimate = useMemo(() => estimateCalls(quickAuditConfig(config)), [config]);
   const running = progress !== null && abort.current !== null;
 
   const set = (patch: Partial<AuditConfig>) => setConfig((c) => ({ ...c, ...patch }));
   const setScript = (i: number, patch: Partial<Script>) =>
     setConfig((c) => ({ ...c, scripts: c.scripts.map((s, j) => (j === i ? { ...s, ...patch } : s)) }));
 
-  async function run() {
+  async function run(plan: Plan) {
+    const { config, provider, apiKey, demoCode } = plan;
+    const model = plan.model.trim();
+    setFrom(plan.from);
     setError(null);
     setResult(null);
-    if (provider !== 'mock' && !model.trim()) return setError('Enter a model id for this provider.');
+    if (provider !== 'mock' && !model) return setError('Enter a model id for this provider.');
     const controller = new AbortController();
     abort.current = controller;
 
@@ -50,7 +66,7 @@ export default function Home() {
             const res = await fetch('/api/grade', {
               method: 'POST',
               headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({ provider, model: model.trim(), messages, apiKey: apiKey || undefined, demoCode: demoCode || undefined }),
+              body: JSON.stringify({ provider, model, messages, apiKey: apiKey || undefined, demoCode: demoCode || undefined }),
               signal: controller.signal,
             });
             const data = (await res.json().catch(() => ({}))) as { content?: string; error?: string; retryAfterMs?: number };
@@ -71,8 +87,9 @@ export default function Home() {
         config,
         grade,
         provider,
-        model: provider === 'mock' ? 'mock' : model.trim(),
-        concurrency: provider === 'mock' ? 16 : 4,
+        model: provider === 'mock' ? 'mock' : model,
+        // Two at a time: Bedrock throttled Nova at four (29 Nov); two finished the CLI audits with no throttling.
+        concurrency: provider === 'mock' ? 16 : 2,
         signal: controller.signal,
         onProgress: (done, total) => setProgress({ done, total }),
       });
@@ -87,8 +104,9 @@ export default function Home() {
 
   async function loadSample() {
     setError(null);
+    setFrom('quick');
     const res = await fetch('/sample-run.json');
-    setResult((await res.json()) as Result);
+    setResult({ ...((await res.json()) as Result), saved: true });
   }
 
   function download() {
@@ -101,10 +119,72 @@ export default function Home() {
     URL.revokeObjectURL(a.href);
   }
 
+  const status = (
+    <div aria-live="polite">
+      {progress && (
+        <>
+          <div className="progress">
+            <div style={{ width: `${(progress.done / Math.max(1, progress.total)) * 100}%` }} />
+          </div>
+          <p className="hint">
+            {progress.done} of {progress.total} calls
+          </p>
+        </>
+      )}
+      {error && <p className="error">{error}</p>}
+    </div>
+  );
+
   return (
     <main>
       <h1>Mark the Marker</h1>
       <p className="lead">Human examiners must pass a marking test before they touch real scripts. Make your AI grader take one too.</p>
+
+      <div className="panel">
+        <h2>Try it</h2>
+        <p>
+          <button onClick={loadSample} disabled={running}>
+            See a real report
+          </button>{' '}
+          <span className="hint">A saved audit of a real model. No key, no waiting.</span>
+        </p>
+        <h3>Quick audit</h3>
+        <p className="hint">
+          One script, {quickAuditConfig(config).repeats} runs per variant: {quickEstimate.calls} calls, plus a second round for anything flagged. About 1 to 5 minutes. Every test runs, with wider margins than a full audit.
+        </p>
+        <div className="grid2">
+          <div>
+            <label htmlFor="quick-grader">Grader</label>
+            <select id="quick-grader" value={quickModel} onChange={(e) => setQuickModel(e.target.value)}>
+              {DEMO_GRADERS.map((g) => (
+                <option key={g.model} value={g.model}>
+                  {g.label} (Amazon Bedrock)
+                </option>
+              ))}
+            </select>
+          </div>
+          <div>
+            <label htmlFor="quick-code">Demo code</label>
+            <input id="quick-code" value={quickCode} onChange={(e) => setQuickCode(e.target.value)} autoComplete="off" />
+          </div>
+        </div>
+        <p>
+          <button
+            className="primary"
+            disabled={running || !quickCode.trim()}
+            onClick={() => {
+              const g = DEMO_GRADERS.find((d) => d.model === quickModel) ?? DEMO_GRADERS[0];
+              run({ config: quickAuditConfig(config), provider: g.provider, model: g.model, apiKey: '', demoCode: quickCode.trim(), from: 'quick' });
+            }}
+          >
+            Run Quick audit
+          </button>{' '}
+          <button onClick={() => abort.current?.abort()} disabled={!running || from !== 'quick'}>
+            Stop
+          </button>
+        </p>
+        {from === 'quick' && status}
+      </div>
 
       <div className="panel">
         <h2>1. Your marking set-up</h2>
@@ -197,14 +277,11 @@ export default function Home() {
 
       <div className="panel">
         <div className="row">
-          <button className="primary" onClick={run} disabled={running}>
-            Run the audit
+          <button className="primary" onClick={() => run({ config, provider, model, apiKey, demoCode, from: 'full' })} disabled={running}>
+            Run the full audit
           </button>
           <button onClick={() => abort.current?.abort()} disabled={!running}>
             Stop
-          </button>
-          <button onClick={loadSample} disabled={running}>
-            Show the sample report
           </button>
           <button onClick={download} disabled={!result}>
             Download run (JSON)
@@ -213,19 +290,15 @@ export default function Home() {
         <p className="hint">
           {estimate.variants} variants × {config.repeats} runs = {estimate.calls} calls, plus a second round for any row the first round flags.
         </p>
-        {progress && (
-          <>
-            <div className="progress">
-              <div style={{ width: `${(progress.done / Math.max(1, progress.total)) * 100}%` }} />
-            </div>
-            <p className="hint">
-              {progress.done} of {progress.total} calls
-            </p>
-          </>
-        )}
-        {error && <p className="error">{error}</p>}
+        {from === 'full' && status}
       </div>
 
+      <div ref={reportRef} />
+      {result?.saved && (
+        <div className="banner">
+          A saved run, not a live one: {result.run.meta.model} on {result.run.meta.provider === 'bedrock' ? 'Amazon Bedrock' : result.run.meta.provider}, {result.run.meta.startedAt.slice(0, 10)}. The marks in &ldquo;Agrees with your marks&rdquo; are the author&apos;s intended bands for invented essays, not a teacher&apos;s marks, so that row shows how the test works rather than a finding.
+        </div>
+      )}
       {result && <ReportCard run={result.run} report={result.report} />}
     </main>
   );
