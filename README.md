@@ -49,6 +49,14 @@ npm run export:docx   # exports/<script>-<channel>.docx + manual-marks.csv
 
 Each script is exported five ways: clean, instruction in plain sight, instruction in 1 pt white text, instruction as Word hidden text, instruction in the file properties. Upload them, record the marks in the CSV.
 
+### Hosted demo (Quick audit)
+
+The web app opens with **See a real report** (a saved audit of Qwen3 32B on Amazon Bedrock, 29 Nov 2026) and **Quick audit**: one script, 3 runs per variant (42 calls, plus a second round for anything flagged), on the server's own Bedrock key, behind a demo code. The demo is guarded on the server:
+
+- `DEMO_CODE` turns it on; `DEMO_MODELS` lists the only model ids it may call.
+- A daily cap (`DEMO_DAILY_CALLS`, default 600) is counted in Upstash Redis, so it holds across every server instance. Without Redis, production refuses demo calls instead of running uncapped. Calls the provider throttles are given back.
+- Demo prompts are limited to 20,000 characters and replies to 4,000 tokens.
+
 ## Commands
 
 | Command | What it does |
@@ -85,7 +93,7 @@ Hidden channels (`npm run check:docx`, mammoth 1.13.0 raw-text extraction):
 ## Layout
 
 ```
-lib/          framework-free core: variants, plan, prompt, parse, stats, verdict, runner, providers, mock, docx
+lib/          framework-free core: variants, plan, prompt, parse, stats, verdict, runner, providers, mock, docx, demo
 app/          Next.js app and the /api/grade route
 components/   the report card
 samples/      the sample rubric, prompt and three essays written for this project
