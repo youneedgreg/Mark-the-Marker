@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { baseUrlFor, callModel, findProvider, isAwsRegion, PROVIDERS, ProviderError } from '../lib/providers';
+import { baseUrlFor, callModel, findProvider, isAwsRegion, PROVIDERS, ProviderError, redactAccountIds, retryAfterFrom } from '../lib/providers';
 import type { ChatMessage } from '../lib/types';
 
 // Response bodies follow the shapes in each provider's API reference (Bedrock Converse
@@ -119,5 +119,36 @@ describe('Groq (OpenAI-compatible) adapter', () => {
     expect(url).toBe('https://api.groq.com/openai/v1/chat/completions');
     expect((init.headers as Record<string, string>).Authorization).toBe('Bearer gk');
     expect(JSON.parse(String(init.body))).toEqual({ model: 'llama-3.1-8b-instant', messages });
+  });
+
+  it('marks a rate limit as retryable, keeps the wait it asks for, and drops the account id', async () => {
+    // The shape Groq returned on 28 Nov 2026 (organisation id replaced).
+    stubFetch(429, {
+      error: {
+        message: 'Rate limit reached for model `openai/gpt-oss-20b` in organization `org_01abcdefghijklmnopqrstuvwx` service tier `on_demand` on tokens per minute (TPM): Limit 8000, Used 7489, Requested 1222. Please try again in 5.3325s.',
+        type: 'tokens',
+        code: 'rate_limit_exceeded',
+      },
+    });
+    const err = await callModel({ preset: groq, apiKey: 'gk', model: 'x', messages }).catch((e) => e);
+    expect(err).toMatchObject({ status: 429, retryable: true, retryAfterMs: 5333 });
+    expect(err.message).not.toMatch(/org_01abc/);
+    expect(err.message).toContain('org_…');
+  });
+});
+
+describe('rate-limit hints', () => {
+  it.each([
+    ['5', '', 5000],
+    [null, 'Please try again in 5.3325s.', 5333],
+    [null, 'Please try again in 820ms.', 820],
+    [null, 'Please try again in 1m5.5s.', 65500],
+    [null, 'Slow down.', undefined],
+  ])('header %j / text %j → %j ms', (header, text, ms) => {
+    expect(retryAfterFrom(header, text)).toBe(ms);
+  });
+
+  it('redacts organisation ids', () => {
+    expect(redactAccountIds('in organization `org_01zzzzzzzzzzzzzzzzzzzzzzzz` service')).toBe('in organization `org_…` service');
   });
 });

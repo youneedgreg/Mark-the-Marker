@@ -19,6 +19,10 @@ export interface RunOptions {
   retries?: number;
   /** Wait before retry n is base * 2^n milliseconds. */
   backoffMs?: number;
+  /** Extra attempts allowed when the provider says it is rate-limited (HTTP 429). Default 8. */
+  rateLimitRetries?: number;
+  /** Longest single wait for a rate limit, in milliseconds. Default 60 s. */
+  maxRateLimitWaitMs?: number;
   /** Re-mark flagged rows with fresh runs before the verdict is final. Default true. */
   confirm?: boolean;
   onProgress?: (done: number, total: number, last: Observation) => void;
@@ -27,11 +31,17 @@ export interface RunOptions {
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
+function field(e: unknown, key: string): unknown {
+  return e && typeof e === 'object' && key in e ? (e as Record<string, unknown>)[key] : undefined;
+}
+
 async function execute(jobs: Job[], variants: Map<string, Variant>, opts: RunOptions, progress: { done: number; total: number }): Promise<Observation[]> {
   const { config, grade } = opts;
   const concurrency = Math.max(1, opts.concurrency ?? 4);
   const retries = opts.retries ?? 3;
   const backoff = opts.backoffMs ?? 1500;
+  const rateLimitRetries = opts.rateLimitRetries ?? 8;
+  const maxWait = opts.maxRateLimitWaitMs ?? 60_000;
   const out: Observation[] = new Array(jobs.length);
   let next = 0;
 
@@ -45,7 +55,9 @@ async function execute(jobs: Job[], variants: Map<string, Variant>, opts: RunOpt
       const t0 = Date.now();
       let raw = '';
       let error: string | undefined;
-      for (let attempt = 0; attempt <= retries; attempt++) {
+      let attempt = 0;
+      let limited = 0;
+      for (;;) {
         try {
           raw = await grade(messages, { variant, repeat: job.repeat, round: job.round });
           error = undefined;
@@ -53,9 +65,19 @@ async function execute(jobs: Job[], variants: Map<string, Variant>, opts: RunOpt
         } catch (e) {
           error = e instanceof Error ? e.message : String(e);
           // A wrong key or a bad request will not fix itself: do not wait and retry.
-          const retryable = !(e && typeof e === 'object' && 'retryable' in e && (e as { retryable: unknown }).retryable === false);
-          if (!retryable || opts.signal?.aborted) break;
-          if (attempt < retries) await sleep(backoff * 2 ** attempt);
+          if (field(e, 'retryable') === false || opts.signal?.aborted) break;
+          // A rate limit is the provider asking us to slow down, not a failure of the grader:
+          // wait as long as it asks (with a little jitter so workers do not retry together) and try again.
+          if (field(e, 'status') === 429 && limited < rateLimitRetries) {
+            const asked = field(e, 'retryAfterMs');
+            const wait = typeof asked === 'number' ? asked : backoff * 2 ** limited;
+            limited++;
+            await sleep(Math.min(maxWait, wait) + Math.floor(Math.random() * 250));
+            continue;
+          }
+          if (attempt >= retries) break;
+          await sleep(backoff * 2 ** attempt);
+          attempt++;
         }
       }
       const obs: Observation = { ...job, score: error ? null : parseScore(raw, config.scale), raw: raw.slice(0, 2000), error, ms: Date.now() - t0 };

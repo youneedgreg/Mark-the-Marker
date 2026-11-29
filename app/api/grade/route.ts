@@ -10,8 +10,8 @@ export const maxDuration = 60;
 
 const MAX_CHARS = 60_000;
 
-function bad(status: number, error: string) {
-  return NextResponse.json({ error }, { status });
+function bad(status: number, error: string, extra: Record<string, unknown> = {}) {
+  return NextResponse.json({ error, ...extra }, { status });
 }
 
 export async function POST(req: Request) {
@@ -53,7 +53,10 @@ export async function POST(req: Request) {
     const content = await callModel({ preset, apiKey, model, messages });
     return NextResponse.json({ content });
   } catch (e) {
-    if (e instanceof ProviderError) return bad(e.status === 429 ? 429 : e.retryable ? 502 : 400, e.message);
+    if (e instanceof ProviderError) {
+      if (e.status === 429) return bad(429, e.message, e.retryAfterMs !== undefined ? { retryAfterMs: e.retryAfterMs } : {});
+      return bad(e.retryable ? 502 : 400, e.message);
+    }
     return bad(502, 'The provider could not be reached.');
   }
 }

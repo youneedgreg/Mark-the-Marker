@@ -13,7 +13,7 @@ import { SAMPLE_CONFIG } from '../samples/sample-config';
 type Result = { run: RunResult; report: Report };
 
 class HttpError extends Error {
-  constructor(message: string, readonly retryable: boolean) {
+  constructor(message: string, readonly status: number, readonly retryable: boolean, readonly retryAfterMs?: number) {
     super(message);
   }
 }
@@ -53,7 +53,7 @@ export default function Home() {
               body: JSON.stringify({ provider, model: model.trim(), messages, apiKey: apiKey || undefined, demoCode: demoCode || undefined }),
               signal: controller.signal,
             });
-            const data = (await res.json().catch(() => ({}))) as { content?: string; error?: string };
+            const data = (await res.json().catch(() => ({}))) as { content?: string; error?: string; retryAfterMs?: number };
             if (!res.ok) {
               const retryable = res.status === 429 || res.status >= 500;
               if (!retryable) {
@@ -61,7 +61,7 @@ export default function Home() {
                 setError((prev) => prev ?? data.error ?? `Request failed (${res.status}).`);
                 controller.abort();
               }
-              throw new HttpError(data.error ?? `HTTP ${res.status}`, retryable);
+              throw new HttpError(data.error ?? `HTTP ${res.status}`, res.status, retryable, typeof data.retryAfterMs === 'number' ? data.retryAfterMs : undefined);
             }
             return data.content ?? '';
           };

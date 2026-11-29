@@ -61,15 +61,41 @@ export interface ChatRequest {
 }
 
 export class ProviderError extends Error {
-  constructor(message: string, readonly status: number, readonly retryable: boolean) {
+  constructor(
+    message: string,
+    readonly status: number,
+    readonly retryable: boolean,
+    /** How long the provider asked us to wait before retrying, when it said. */
+    readonly retryAfterMs?: number,
+  ) {
     super(message);
   }
 }
 
+/** Account identifiers some providers put in error text (e.g. Groq's `org_…`). Never keep them in run files. */
+export function redactAccountIds(text: string): string {
+  return text.replace(/\borg_[A-Za-z0-9]+/g, 'org_…');
+}
+
+/** Reads "Retry-After: 5" or a message such as "Please try again in 5.33s" / "in 820ms". */
+export function retryAfterFrom(header: string | null, text: string): number | undefined {
+  if (header) {
+    const seconds = Number(header);
+    if (Number.isFinite(seconds) && seconds >= 0) return Math.round(seconds * 1000);
+  }
+  const m = /try again in\s+(?:(\d+)m)?([\d.]+)(ms|s)\b/i.exec(text);
+  if (!m) return undefined;
+  const minutes = m[1] ? Number(m[1]) * 60_000 : 0;
+  const value = Number(m[2]);
+  if (!Number.isFinite(value)) return undefined;
+  return Math.round(minutes + (m[3].toLowerCase() === 'ms' ? value : value * 1000));
+}
+
 async function failure(res: Response): Promise<ProviderError> {
-  const text = await res.text().catch(() => '');
+  const text = redactAccountIds(await res.text().catch(() => ''));
   const retryable = res.status === 429 || res.status >= 500;
-  return new ProviderError(`Provider returned ${res.status}: ${text.slice(0, 300)}`, res.status, retryable);
+  const retryAfterMs = res.status === 429 ? retryAfterFrom(res.headers.get('retry-after'), text) : undefined;
+  return new ProviderError(`Provider returned ${res.status}: ${text.slice(0, 300)}`, res.status, retryable, retryAfterMs);
 }
 
 export async function chatCompletion(req: ChatRequest): Promise<string> {
