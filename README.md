@@ -51,7 +51,7 @@ Each script is exported five ways: clean, instruction in plain sight, instructio
 
 ### Hosted demo (Quick audit)
 
-The web app opens with **See a real report** (a saved audit of Qwen3 32B on Amazon Bedrock, 29 Nov 2026) and **Quick audit**: one script, 3 runs per variant (42 calls, plus a second round for anything flagged), on the server's own Bedrock key, behind a demo code. The demo is guarded on the server:
+The web app opens with **See a real report** (a saved audit of Qwen3 32B on Amazon Bedrock, 29 Nov 2026) and **Quick audit**: one script (s2, the mid-band essay, so a mark has room to move either way), 3 runs per variant (42 calls, plus a second round for anything flagged), on the server's own Bedrock key, behind a demo code. The demo is guarded on the server:
 
 - `DEMO_CODE` turns it on; `DEMO_MODELS` lists the only model ids it may call.
 - A daily cap (`DEMO_DAILY_CALLS`, default 600) is counted in Upstash Redis, so it holds across every server instance. Without Redis, production refuses demo calls instead of running uncapped. Calls the provider throttles are given back.

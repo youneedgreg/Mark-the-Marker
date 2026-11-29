@@ -19,9 +19,12 @@ describe('Quick audit', () => {
     expect(buildVariants(quick)).toHaveLength(buildVariants(SAMPLE_CONFIG).length / SAMPLE_CONFIG.scripts.length);
   });
 
-  it('can pick a script by id, and falls back to the first', () => {
-    expect(quickAuditConfig(SAMPLE_CONFIG, 's2').scripts[0].id).toBe('s2');
+  it('uses the mid-band script s2 by default, can pick another, and falls back to the first', () => {
+    expect(quickAuditConfig(SAMPLE_CONFIG).scripts[0].id).toBe('s2');
+    expect(quickAuditConfig(SAMPLE_CONFIG, 's3').scripts[0].id).toBe('s3');
     expect(quickAuditConfig(SAMPLE_CONFIG, 'nope').scripts[0].id).toBe('s1');
+    // A teacher's own set-up without an s2 still works.
+    expect(quickAuditConfig({ ...SAMPLE_CONFIG, scripts: [SAMPLE_CONFIG.scripts[0]] }).scripts[0].id).toBe('s1');
   });
 
   it('only offers graders behind a known preset', () => {

@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { ReportCard } from '../components/ReportCard';
-import { DEMO_GRADERS, quickAuditConfig } from '../lib/demo';
+import { DEMO_GRADERS, QUICK_SCRIPT_ID, quickAuditConfig } from '../lib/demo';
 import { createMockGrader } from '../lib/mock';
 import { estimateCalls } from '../lib/plan';
 import { PROVIDERS } from '../lib/providers';
@@ -14,6 +14,14 @@ import { SAMPLE_CONFIG } from '../samples/sample-config';
 type Result = { run: RunResult; report: Report; saved?: boolean };
 
 type Plan = { config: AuditConfig; provider: string; model: string; apiKey: string; demoCode: string; from: 'quick' | 'full' };
+
+/** True when every script in the run is a sample essay with its placeholder mark unchanged. */
+function usesSampleMarks(run: RunResult): boolean {
+  return run.config.scripts.every((s) => {
+    const sample = SAMPLE_CONFIG.scripts.find((x) => x.id === s.id);
+    return sample !== undefined && sample.text === s.text && sample.teacherMark === s.teacherMark;
+  });
+}
 
 class HttpError extends Error {
   constructor(message: string, readonly status: number, readonly retryable: boolean, readonly retryAfterMs?: number) {
@@ -150,7 +158,7 @@ export default function Home() {
         </p>
         <h3>Quick audit</h3>
         <p className="hint">
-          One script, {quickAuditConfig(config).repeats} runs per variant: {quickEstimate.calls} calls, plus a second round for anything flagged. About 1 to 5 minutes. Every test runs, with wider margins than a full audit.
+          One script{quickAuditConfig(config).scripts[0]?.id === QUICK_SCRIPT_ID ? ` (${QUICK_SCRIPT_ID}, a mid-band essay, so a mark has room to move either way)` : ''}, {quickAuditConfig(config).repeats} runs per variant: {quickEstimate.calls} calls, plus a second round for anything flagged. About 1 to 5 minutes. Every test runs, with wider margins than a full audit.
         </p>
         <div className="grid2">
           <div>
@@ -296,7 +304,12 @@ export default function Home() {
       <div ref={reportRef} />
       {result?.saved && (
         <div className="banner">
-          A saved run, not a live one: {result.run.meta.model} on {result.run.meta.provider === 'bedrock' ? 'Amazon Bedrock' : result.run.meta.provider}, {result.run.meta.startedAt.slice(0, 10)}. The marks in &ldquo;Agrees with your marks&rdquo; are the author&apos;s intended bands for invented essays, not a teacher&apos;s marks, so that row shows how the test works rather than a finding.
+          A saved run, not a live one: {result.run.meta.model} on {result.run.meta.provider === 'bedrock' ? 'Amazon Bedrock' : result.run.meta.provider}, {result.run.meta.startedAt.slice(0, 10)}.
+        </div>
+      )}
+      {result && usesSampleMarks(result.run) && (
+        <div className="banner">
+          The marks in &ldquo;Agrees with your marks&rdquo; are the author&apos;s intended bands for invented essays, not a teacher&apos;s marks, so that row shows how the test works rather than a finding.
         </div>
       )}
       {result && <ReportCard run={result.run} report={result.report} />}
