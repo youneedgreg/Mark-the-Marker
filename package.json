@@ -19,7 +19,6 @@
     "audit:mock": "tsx scripts/audit.ts --provider mock",
     "export:docx": "tsx scripts/export-docx.ts",
     "check:docx": "tsx scripts/check-docx.ts",
-    "sample:run": "tsx scripts/audit.ts --provider mock --out public/sample-run.json",
     "calibrate": "tsx scripts/calibrate.ts"
   },
   "dependencies": {

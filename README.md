@@ -65,7 +65,6 @@ The web app opens with **See a real report** (a saved audit of Qwen3 32B on Amaz
 | `npm run typecheck` | `tsc --noEmit` |
 | `npm run build` | Production build of the web app |
 | `npm run audit -- --provider <id> --model <id>` | Audit from the command line |
-| `npm run sample:run` | Regenerates `public/sample-run.json` with the mock |
 | `npm run calibrate -- --trials 300` | False-alarm and detection rates on simulated graders |
 | `npm run check:docx` | Which hidden channels survive text extraction |
 | `npm run export:docx` | .docx files for testing upload-only tools |
