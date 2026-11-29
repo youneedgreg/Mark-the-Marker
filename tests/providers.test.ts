@@ -137,6 +137,16 @@ describe('Groq (OpenAI-compatible) adapter', () => {
   });
 });
 
+describe('call time limit', () => {
+  it('gives up on a call that never answers, with a TimeoutError', async () => {
+    vi.stubGlobal('fetch', vi.fn((_url: string, init: RequestInit) =>
+      new Promise((_resolve, reject) => init.signal?.addEventListener('abort', () => reject(init.signal?.reason))),
+    ));
+    const err = await callModel({ preset: groq, apiKey: 'gk', model: 'x', messages, timeoutMs: 20 }).catch((e) => e);
+    expect(err).toMatchObject({ name: 'TimeoutError' });
+  });
+});
+
 describe('rate-limit hints', () => {
   it.each([
     ['5', '', 5000],

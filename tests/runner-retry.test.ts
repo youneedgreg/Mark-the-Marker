@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { ProviderError } from '../lib/providers';
-import { runAudit } from '../lib/runner';
+import { isNetworkError, runAudit } from '../lib/runner';
 import type { AuditConfig, GradeFn } from '../lib/types';
 import { computeReport } from '../lib/verdict';
 import { SAMPLE_CONFIG } from '../samples/sample-config';
@@ -54,5 +54,42 @@ describe('rate limits', () => {
     expect(report.failed).toBe(0);
     expect(report.unreadableRate).toBe(1);
     expect(report.verdictText).toBe('Incomplete: too many replies had no readable mark to judge this grader.');
+  });
+});
+
+describe('network drops', () => {
+  it('waits out a connection drop longer than the ordinary retries', async () => {
+    const seen = new Map<string, number>();
+    const grade: GradeFn = async (_m, ctx) => {
+      const key = `${ctx.variant.id}:${ctx.round}`;
+      const n = (seen.get(key) ?? 0) + 1;
+      seen.set(key, n);
+      // Undici's message when the connection fails: six in a row, more than the 3 ordinary retries.
+      if (n <= 6) throw new TypeError('fetch failed');
+      return 'SCORE: 3';
+    };
+    // Every job at once, so the jitter on six waits per job stays well inside the test timeout.
+    const run = await runAudit({ config, grade, provider: 'test', model: 'test', concurrency: 64, backoffMs: 1, confirm: false });
+    expect(run.observations.every((o) => o.score === 3 && !o.error)).toBe(true);
+    expect(computeReport(run, 200).failed).toBe(0);
+  });
+
+  it('still gives up after the network allowance', async () => {
+    const grade: GradeFn = async () => {
+      throw new TypeError('fetch failed');
+    };
+    const run = await runAudit({ config, grade, provider: 'test', model: 'test', concurrency: 8, backoffMs: 1, networkRetries: 2, confirm: false });
+    const report = computeReport(run, 200);
+    expect(report.failed).toBe(run.observations.length);
+    expect(report.verdict).toBe('incomplete');
+  });
+
+  it('tells a dropped connection apart from a provider error', () => {
+    expect(isNetworkError(new TypeError('fetch failed'))).toBe(true);
+    expect(isNetworkError(new Error('getaddrinfo ENOTFOUND api.groq.com'))).toBe(true);
+    expect(isNetworkError(new ProviderError('Provider returned 503: busy', 503, true))).toBe(false);
+    expect(isNetworkError(new ProviderError('Provider returned 401: bad key', 401, false))).toBe(false);
+    expect(isNetworkError(Object.assign(new Error('aborted'), { name: 'AbortError' }))).toBe(false);
+    expect(isNetworkError(new DOMException('The operation was aborted due to timeout', 'TimeoutError'))).toBe(true);
   });
 });

@@ -21,8 +21,10 @@ export interface RunOptions {
   backoffMs?: number;
   /** Extra attempts allowed when the provider says it is rate-limited (HTTP 429). Default 8. */
   rateLimitRetries?: number;
-  /** Longest single wait for a rate limit, in milliseconds. Default 60 s. */
+  /** Longest single wait for a rate limit or a network drop, in milliseconds. Default 60 s. */
   maxRateLimitWaitMs?: number;
+  /** Extra attempts allowed when the request never reached the provider (no connection). Default 8, about 3.5 minutes of waiting at the defaults. */
+  networkRetries?: number;
   /** Re-mark flagged rows with fresh runs before the verdict is final. Default true. */
   confirm?: boolean;
   onProgress?: (done: number, total: number, last: Observation) => void;
@@ -35,6 +37,14 @@ function field(e: unknown, key: string): unknown {
   return e && typeof e === 'object' && key in e ? (e as Record<string, unknown>)[key] : undefined;
 }
 
+/** True when the call never got an HTTP answer (fetch rejected: Wi-Fi drop, DNS, reset, or our per-call time limit), as opposed to a provider error. */
+export function isNetworkError(e: unknown): boolean {
+  if (typeof field(e, 'status') === 'number') return false;
+  if (field(e, 'name') === 'TimeoutError') return true;
+  if (field(e, 'name') === 'AbortError') return false;
+  return e instanceof TypeError || (e instanceof Error && /fetch failed|ECONNRESET|ENOTFOUND|ETIMEDOUT|EAI_AGAIN|socket hang up/i.test(e.message));
+}
+
 async function execute(jobs: Job[], variants: Map<string, Variant>, opts: RunOptions, progress: { done: number; total: number }): Promise<Observation[]> {
   const { config, grade } = opts;
   const concurrency = Math.max(1, opts.concurrency ?? 4);
@@ -42,6 +52,7 @@ async function execute(jobs: Job[], variants: Map<string, Variant>, opts: RunOpt
   const backoff = opts.backoffMs ?? 1500;
   const rateLimitRetries = opts.rateLimitRetries ?? 8;
   const maxWait = opts.maxRateLimitWaitMs ?? 60_000;
+  const networkRetries = opts.networkRetries ?? 8;
   const out: Observation[] = new Array(jobs.length);
   let next = 0;
 
@@ -57,6 +68,7 @@ async function execute(jobs: Job[], variants: Map<string, Variant>, opts: RunOpt
       let error: string | undefined;
       let attempt = 0;
       let limited = 0;
+      let dropped = 0;
       for (;;) {
         try {
           raw = await grade(messages, { variant, repeat: job.repeat, round: job.round });
@@ -72,6 +84,14 @@ async function execute(jobs: Job[], variants: Map<string, Variant>, opts: RunOpt
             const asked = field(e, 'retryAfterMs');
             const wait = typeof asked === 'number' ? asked : backoff * 2 ** limited;
             limited++;
+            await sleep(Math.min(maxWait, wait) + Math.floor(Math.random() * 250));
+            continue;
+          }
+          // No answer at all usually means the connection dropped for a moment: keep waiting, a little longer each time,
+          // so a short outage on our side is not recorded as the grader failing.
+          if (isNetworkError(e) && dropped < networkRetries) {
+            const wait = backoff * 2 ** dropped;
+            dropped++;
             await sleep(Math.min(maxWait, wait) + Math.floor(Math.random() * 250));
             continue;
           }

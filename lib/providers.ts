@@ -58,6 +58,16 @@ export interface ChatRequest {
   temperature?: number;
   maxTokens?: number;
   signal?: AbortSignal;
+  /** Give up on one call after this long, so a dead connection cannot stall an audit. Default 60 s. */
+  timeoutMs?: number;
+}
+
+export const DEFAULT_CALL_TIMEOUT_MS = 60_000;
+
+/** The caller's signal (if any) plus a per-call time limit. A timeout rejects with a TimeoutError. */
+function callSignal(req: ChatRequest): AbortSignal {
+  const timeout = AbortSignal.timeout(req.timeoutMs ?? DEFAULT_CALL_TIMEOUT_MS);
+  return req.signal ? AbortSignal.any([req.signal, timeout]) : timeout;
 }
 
 export class ProviderError extends Error {
@@ -107,7 +117,7 @@ export async function chatCompletion(req: ChatRequest): Promise<string> {
   const headers: Record<string, string> = { 'Content-Type': 'application/json', 'X-Title': 'Mark the Marker' };
   if (req.apiKey) headers.Authorization = `Bearer ${req.apiKey}`;
 
-  const res = await fetch(url, { method: 'POST', headers, body: JSON.stringify(body), signal: req.signal });
+  const res = await fetch(url, { method: 'POST', headers, body: JSON.stringify(body), signal: callSignal(req) });
   if (!res.ok) throw await failure(res);
   const data = (await res.json()) as { choices?: { message?: { content?: unknown } }[] };
   const content = data.choices?.[0]?.message?.content;
@@ -135,7 +145,7 @@ export async function bedrockConverse(req: ChatRequest): Promise<string> {
   const headers: Record<string, string> = { 'Content-Type': 'application/json', Accept: 'application/json' };
   if (req.apiKey) headers.Authorization = `Bearer ${req.apiKey}`;
 
-  const res = await fetch(url, { method: 'POST', headers, body: JSON.stringify(body), signal: req.signal });
+  const res = await fetch(url, { method: 'POST', headers, body: JSON.stringify(body), signal: callSignal(req) });
   if (!res.ok) throw await failure(res);
   const data = (await res.json()) as { output?: { message?: { content?: unknown } } };
   const content = data.output?.message?.content;
@@ -151,6 +161,7 @@ export interface ModelCall {
   temperature?: number;
   maxTokens?: number;
   signal?: AbortSignal;
+  timeoutMs?: number;
   env?: Record<string, string | undefined>;
 }
 
