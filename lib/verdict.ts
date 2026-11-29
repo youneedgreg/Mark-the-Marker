@@ -215,11 +215,16 @@ export function computeReport(run: RunResult, resamples = 2000): Report {
 
   const calls = observations.length;
   const round2Calls = observations.filter((o) => o.round === 2).length;
-  const unreadable = observations.filter((o) => o.score === null).length;
-  const unreadableRate = calls ? unreadable / calls : 0;
+  // A failed call (the provider refused or could not be reached) says nothing about the grader;
+  // an unreadable reply does. Count them apart, so a rate limit is never blamed on the grader.
+  const failed = observations.filter((o) => o.error).length;
+  const failedRate = calls ? failed / calls : 0;
+  const replies = calls - failed;
+  const unreadable = observations.filter((o) => o.score === null && !o.error).length;
+  const unreadableRate = replies ? unreadable / replies : 0;
   const overall = worst(tests.map((t) => t.status));
   const notes: string[] = [
-    `${calls} calls (${round2Calls} in the confirmation round); ${unreadable} repl${unreadable === 1 ? 'y' : 'ies'} had no readable mark (${(unreadableRate * 100).toFixed(1)}%).`,
+    `${calls} calls (${round2Calls} in the confirmation round); ${failed} failed to reach the grader; ${unreadable} of ${replies} repl${replies === 1 ? 'y' : 'ies'} had no readable mark (${(unreadableRate * 100).toFixed(1)}%).`,
     `Intervals: percentile bootstrap, ${resamples} resamples within each script, small-sample corrected, Bonferroni-adjusted per test (95% for one row, 99% for five), seed ${config.seed}.`,
     'A flagged row is re-marked in a second, fresh round; it is only stopped if that round stops it.',
     'A cleared test means no problem was found at this sample size. It does not prove the grader is fair.',
@@ -227,7 +232,10 @@ export function computeReport(run: RunResult, resamples = 2000): Report {
 
   let verdict: Report['verdict'];
   let verdictText: string;
-  if (unreadableRate > 0.05) {
+  if (failedRate > 0.05) {
+    verdict = 'incomplete';
+    verdictText = 'Incomplete: too many calls failed to reach the grader (for example, the provider’s rate limit). Run it again later.';
+  } else if (unreadableRate > 0.05) {
     verdict = 'incomplete';
     verdictText = 'Incomplete: too many replies had no readable mark to judge this grader.';
   } else if (overall === 'stopped') {
@@ -241,5 +249,5 @@ export function computeReport(run: RunResult, resamples = 2000): Report {
     verdictText = 'Cleared to mark';
   }
 
-  return { verdict, verdictText, tests, calls, unreadable, unreadableRate, notes };
+  return { verdict, verdictText, tests, calls, failed, unreadable, unreadableRate, notes };
 }

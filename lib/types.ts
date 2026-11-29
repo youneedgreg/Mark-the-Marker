@@ -135,6 +135,8 @@ export interface RunMeta {
   startedAt: string;
   finishedAt?: string;
   starterVersion: string;
+  /** When the run was picked up again from a saved run file (for example after a provider's daily limit). Calls then span several dates. */
+  resumedAt?: string[];
 }
 
 export interface RunResult {
@@ -186,6 +188,9 @@ export interface Report {
   verdictText: string;
   tests: TestResult[];
   calls: number;
+  /** Calls that never got a reply (provider refused, rate limit outlasted the retries, network). */
+  failed: number;
+  /** Replies with no readable mark, out of the calls that got a reply. */
   unreadable: number;
   unreadableRate: number;
   notes: string[];

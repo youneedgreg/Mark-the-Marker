@@ -34,12 +34,12 @@ The mock grader is a test double with deliberate, documented flaws. It is not a 
 ### Against a real model
 
 ```bash
-cp .env.example .env.local      # add OPENROUTER_API_KEY, GEMINI_API_KEY or OPENAI_API_KEY
-npm run audit -- --provider openrouter --model <model-id>
-npm run audit -- --provider gemini --model <model-id> --repeats 3
+cp .env.example .env.local      # add GROQ_API_KEY (free), or BEDROCK_API_KEY + BEDROCK_REGION
+npm run audit -- --provider groq --model <model-id>
+npm run audit -- --provider bedrock --model <model-or-inference-profile-id> --repeats 3
 ```
 
-Results land in `runs/` as JSON and Markdown. Every provider is called through one adapter, the OpenAI-compatible Chat Completions API.
+Results land in `runs/` as JSON and Markdown. Groq, Gemini, OpenAI, OpenRouter and Ollama are called through the OpenAI-compatible Chat Completions API. Amazon Nova is called through Bedrock's Converse API, since Bedrock does not serve Nova on Chat Completions. Both adapters are presets: the server never calls a URL a user supplies.
 
 ### Closed tools you can only reach by upload
 
