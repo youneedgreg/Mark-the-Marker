@@ -113,6 +113,13 @@ export interface Observation {
   raw?: string;
   error?: string;
   ms?: number;
+  /** Tokens the provider reported for this call, when it reported them. Used to measure the cost of an audit. */
+  usage?: TokenUsage;
+}
+
+export interface TokenUsage {
+  inputTokens: number;
+  outputTokens: number;
 }
 
 export interface ChatMessage {
@@ -126,8 +133,14 @@ export interface GradeContext {
   round: 1 | 2;
 }
 
-/** Anything that can mark: a real model behind an API, or the mock. Returns the raw reply text. */
-export type GradeFn = (messages: ChatMessage[], ctx: GradeContext) => Promise<string>;
+/** A grader's reply: the raw text, plus the tokens it used when the provider says. */
+export interface GradeReply {
+  text: string;
+  usage?: TokenUsage;
+}
+
+/** Anything that can mark: a real model behind an API, or the mock. Returns the raw reply text, or the text with token usage. */
+export type GradeFn = (messages: ChatMessage[], ctx: GradeContext) => Promise<string | GradeReply>;
 
 export interface RunMeta {
   provider: string;
@@ -193,5 +206,7 @@ export interface Report {
   /** Replies with no readable mark, out of the calls that got a reply. */
   unreadable: number;
   unreadableRate: number;
+  /** Tokens summed over the calls that reported them (absent when none did, e.g. the mock). */
+  usage?: TokenUsage & { calls: number };
   notes: string[];
 }

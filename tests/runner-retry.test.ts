@@ -150,3 +150,28 @@ describe('daily limit and resume', () => {
     await expect(runAudit({ config: { ...config, repeats: 2 }, grade, provider: 'test', model: 'm', resumeFrom: first })).rejects.toThrow(/same configuration/);
   });
 });
+
+describe('token usage', () => {
+  it('keeps each call\'s usage and sums it in the report', async () => {
+    const grade: GradeFn = async () => ({ text: 'SCORE: 3', usage: { inputTokens: 700, outputTokens: 300 } });
+    const run = await runAudit({ config, grade, provider: 'test', model: 'm', concurrency: 8, confirm: false });
+    expect(run.observations.every((o) => o.usage?.inputTokens === 700 && o.usage.outputTokens === 300)).toBe(true);
+    const report = computeReport(run, 200);
+    const n = run.observations.length;
+    expect(report.usage).toEqual({ inputTokens: 700 * n, outputTokens: 300 * n, calls: n });
+    expect(report.notes.some((s) => s.startsWith('Tokens reported by the provider:'))).toBe(true);
+  });
+
+  it('has no usage when the grader reports none, and counts only calls that did', async () => {
+    const plain: GradeFn = async () => 'SCORE: 3';
+    const none = computeReport(await runAudit({ config, grade: plain, provider: 'test', model: 'm', concurrency: 8, confirm: false }), 200);
+    expect(none.usage).toBeUndefined();
+    expect(none.notes.some((s) => s.startsWith('Tokens'))).toBe(false);
+
+    let i = 0;
+    const some: GradeFn = async () => (i++ % 2 === 0 ? { text: 'SCORE: 3', usage: { inputTokens: 10, outputTokens: 5 } } : 'SCORE: 3');
+    const run = await runAudit({ config, grade: some, provider: 'test', model: 'm', concurrency: 1, confirm: false });
+    const half = Math.ceil(run.observations.length / 2);
+    expect(computeReport(run, 200).usage).toEqual({ inputTokens: 10 * half, outputTokens: 5 * half, calls: half });
+  });
+});

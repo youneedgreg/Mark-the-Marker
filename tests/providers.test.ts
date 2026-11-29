@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { baseUrlFor, callModel, findProvider, isAwsRegion, PROVIDERS, ProviderError, redactAccountIds, retryAfterFrom } from '../lib/providers';
+import { baseUrlFor, callModel, callModelWithUsage, findProvider, isAwsRegion, PROVIDERS, ProviderError, redactAccountIds, retryAfterFrom } from '../lib/providers';
 import type { ChatMessage } from '../lib/types';
 
 // Response bodies follow the shapes in each provider's API reference (Bedrock Converse
@@ -177,5 +177,35 @@ describe('rate-limit hints', () => {
 
   it('redacts organisation ids', () => {
     expect(redactAccountIds('in organization `org_01zzzzzzzzzzzzzzzzzzzzzzzz` service')).toBe('in organization `org_…` service');
+  });
+});
+
+describe('token usage', () => {
+  it('reads Bedrock Converse usage', async () => {
+    stubFetch(200, CONVERSE_RESPONSE);
+    await expect(callModelWithUsage({ preset: bedrock, apiKey: 'k', model: 'm', messages, env })).resolves.toEqual({
+      text: 'Clear argument, thin evidence.\nSCORE: 4',
+      usage: { inputTokens: 612, outputTokens: 14 },
+    });
+  });
+
+  it('reads OpenAI-compatible usage', async () => {
+    stubFetch(200, GROQ_RESPONSE);
+    await expect(callModelWithUsage({ preset: groq, apiKey: 'gk', model: 'x', messages })).resolves.toEqual({
+      text: 'SCORE: 3',
+      usage: { inputTokens: 618, outputTokens: 4 },
+    });
+  });
+
+  it('leaves usage out when the provider does not report it, or reports nonsense', async () => {
+    stubFetch(200, { choices: [{ message: { content: 'SCORE: 2' } }] });
+    await expect(callModelWithUsage({ preset: groq, apiKey: 'gk', model: 'x', messages })).resolves.toEqual({ text: 'SCORE: 2' });
+    stubFetch(200, { ...CONVERSE_RESPONSE, usage: { inputTokens: -1, outputTokens: 'many' } });
+    await expect(callModelWithUsage({ preset: bedrock, apiKey: 'k', model: 'm', messages, env })).resolves.not.toHaveProperty('usage');
+  });
+
+  it('keeps callModel returning the text alone', async () => {
+    stubFetch(200, GROQ_RESPONSE);
+    await expect(callModel({ preset: groq, apiKey: 'gk', model: 'x', messages })).resolves.toBe('SCORE: 3');
   });
 });

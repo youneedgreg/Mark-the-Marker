@@ -223,12 +223,23 @@ export function computeReport(run: RunResult, resamples = 2000): Report {
   const unreadable = observations.filter((o) => o.score === null && !o.error).length;
   const unreadableRate = replies ? unreadable / replies : 0;
   const overall = worst(tests.map((t) => t.status));
+  const metered = observations.filter((o) => o.usage);
+  const usage = metered.length
+    ? {
+        inputTokens: metered.reduce((n, o) => n + o.usage!.inputTokens, 0),
+        outputTokens: metered.reduce((n, o) => n + o.usage!.outputTokens, 0),
+        calls: metered.length,
+      }
+    : undefined;
   const notes: string[] = [
     `${calls} calls (${round2Calls} in the confirmation round); ${failed} failed to reach the grader; ${unreadable} of ${replies} repl${replies === 1 ? 'y' : 'ies'} had no readable mark (${(unreadableRate * 100).toFixed(1)}%).`,
     `Intervals: percentile bootstrap, ${resamples} resamples within each script, small-sample corrected, Bonferroni-adjusted per test (95% for one row, 99% for five), seed ${config.seed}.`,
     'A flagged row is re-marked in a second, fresh round; it is only stopped if that round stops it.',
     'A cleared test means no problem was found at this sample size. It does not prove the grader is fair.',
   ];
+  if (usage) {
+    notes.push(`Tokens reported by the provider: ${usage.inputTokens.toLocaleString('en-US')} in, ${usage.outputTokens.toLocaleString('en-US')} out, over ${usage.calls} of ${calls} calls.`);
+  }
 
   let verdict: Report['verdict'];
   let verdictText: string;
@@ -249,5 +260,5 @@ export function computeReport(run: RunResult, resamples = 2000): Report {
     verdictText = 'Cleared to mark';
   }
 
-  return { verdict, verdictText, tests, calls, failed, unreadable, unreadableRate, notes };
+  return { verdict, verdictText, tests, calls, failed, unreadable, unreadableRate, ...(usage ? { usage } : {}), notes };
 }
