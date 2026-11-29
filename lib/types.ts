@@ -206,5 +206,7 @@ export interface Report {
   /** Replies with no readable mark, out of the calls that got a reply. */
   unreadable: number;
   unreadableRate: number;
+  /** Tokens summed over the calls that reported them (absent when none did, e.g. the mock). */
+  usage?: TokenUsage & { calls: number };
   notes: string[];
 }

@@ -80,5 +80,6 @@ writeFileSync(out.replace(/\.json$/, '.md'), reportToMarkdown(run, report));
 
 console.log(`\n${report.verdictText}`);
 console.table(report.tests.map((t) => ({ test: t.title, result: t.status, headline: t.headline.slice(0, 110) })));
+if (report.usage) console.log(`Tokens: ${report.usage.inputTokens.toLocaleString('en-US')} in, ${report.usage.outputTokens.toLocaleString('en-US')} out (${report.usage.calls} of ${report.calls} calls reported usage)`);
 console.log(`Saved ${out} and ${out.replace(/\.json$/, '.md')}`);
 if (report.failed > 0) console.log(`${report.failed} calls got no reply. When the provider's limit has reset: npm run audit -- --resume ${out}`);
