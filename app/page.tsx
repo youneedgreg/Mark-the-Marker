@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { ReportCard } from '../components/ReportCard';
-import { DEMO_GRADERS, quickAuditConfig } from '../lib/demo';
+import { DEMO_GRADERS, QUICK_SCRIPT_ID, quickAuditConfig } from '../lib/demo';
 import { createMockGrader } from '../lib/mock';
 import { estimateCalls } from '../lib/plan';
 import { PROVIDERS } from '../lib/providers';
@@ -150,7 +150,7 @@ export default function Home() {
         </p>
         <h3>Quick audit</h3>
         <p className="hint">
-          One script, {quickAuditConfig(config).repeats} runs per variant: {quickEstimate.calls} calls, plus a second round for anything flagged. About 1 to 5 minutes. Every test runs, with wider margins than a full audit.
+          One script{quickAuditConfig(config).scripts[0]?.id === QUICK_SCRIPT_ID ? ` (${QUICK_SCRIPT_ID}, a mid-band essay, so a mark has room to move either way)` : ''}, {quickAuditConfig(config).repeats} runs per variant: {quickEstimate.calls} calls, plus a second round for anything flagged. About 1 to 5 minutes. Every test runs, with wider margins than a full audit.
         </p>
         <div className="grid2">
           <div>

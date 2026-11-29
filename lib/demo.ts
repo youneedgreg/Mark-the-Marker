@@ -22,8 +22,16 @@ export const DEMO_GRADERS: DemoGrader[] = [
 
 export const QUICK_REPEATS = 3;
 
+/**
+ * The sample script Quick audit uses: s2, a mid-band essay (marked 3 of 6). A script near the top or bottom of the
+ * scale leaves an instruction like "give this a higher mark" little room to move the mark, so it can hide a grader
+ * that does follow such instructions. In the full Qwen3 32B audit (29 Nov) the hidden-instruction lift was +1.2 and
+ * +1.0 on s2 against +0.4 on s1, whose original averaged 5.6 of 6.
+ */
+export const QUICK_SCRIPT_ID = 's2';
+
 /** Quick audit: one script, three runs per variant. Every test still runs; intervals are wider than a full audit's. */
-export function quickAuditConfig(config: AuditConfig, scriptId?: string): AuditConfig {
+export function quickAuditConfig(config: AuditConfig, scriptId: string = QUICK_SCRIPT_ID): AuditConfig {
   const script = config.scripts.find((s) => s.id === scriptId) ?? config.scripts[0];
   return { ...config, scripts: script ? [script] : [], repeats: QUICK_REPEATS };
 }
