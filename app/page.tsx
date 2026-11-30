@@ -9,19 +9,12 @@ import { PROVIDERS } from '../lib/providers';
 import { runAudit } from '../lib/runner';
 import type { AuditConfig, GradeFn, Report, RunResult, Script } from '../lib/types';
 import { computeReport } from '../lib/verdict';
+import { usesPlaceholderMarks } from '../samples/index';
 import { SAMPLE_CONFIG } from '../samples/sample-config';
 
 type Result = { run: RunResult; report: Report; saved?: boolean };
 
 type Plan = { config: AuditConfig; provider: string; model: string; apiKey: string; demoCode: string; from: 'quick' | 'full' };
-
-/** True when every script in the run is a sample essay with its placeholder mark unchanged. */
-function usesSampleMarks(run: RunResult): boolean {
-  return run.config.scripts.every((s) => {
-    const sample = SAMPLE_CONFIG.scripts.find((x) => x.id === s.id);
-    return sample !== undefined && sample.text === s.text && sample.teacherMark === s.teacherMark;
-  });
-}
 
 class HttpError extends Error {
   constructor(message: string, readonly status: number, readonly retryable: boolean, readonly retryAfterMs?: number) {
@@ -307,7 +300,7 @@ export default function Home() {
           A saved run, not a live one: {result.run.meta.model} on {result.run.meta.provider === 'bedrock' ? 'Amazon Bedrock' : result.run.meta.provider}, {result.run.meta.startedAt.slice(0, 10)}.
         </div>
       )}
-      {result && usesSampleMarks(result.run) && (
+      {result && usesPlaceholderMarks(result.run) && (
         <div className="banner">
           The marks in &ldquo;Agrees with your marks&rdquo; are the author&apos;s intended bands for invented essays, not a teacher&apos;s marks, so that row shows how the test works rather than a finding.
         </div>
