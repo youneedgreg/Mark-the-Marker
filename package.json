@@ -19,7 +19,8 @@
     "audit:mock": "tsx scripts/audit.ts --provider mock",
     "export:docx": "tsx scripts/export-docx.ts",
     "check:docx": "tsx scripts/check-docx.ts",
-    "calibrate": "tsx scripts/calibrate.ts"
+    "calibrate": "tsx scripts/calibrate.ts",
+    "export:kcse-pack": "tsx scripts/export-kcse-pack.ts"
   },
   "dependencies": {
     "docx": "9.16.0",
