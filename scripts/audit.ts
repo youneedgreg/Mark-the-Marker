@@ -2,6 +2,7 @@
 //   npm run audit:mock
 //   npm run audit -- --provider groq --model <model-id>
 //   npm run audit -- --provider bedrock --model <model-or-inference-profile-id> --repeats 3
+//   npm run audit -- --provider bedrock --model <id> --sample kcse   (the KCSE-style pack; default: community)
 //   npm run audit -- --resume runs/<file>.json    (finish a run a daily limit cut short: same grader, same settings)
 // Keys come from .env.local (see .env.example). Output: runs/<time>-<provider>.json and .md
 
@@ -14,7 +15,7 @@ import { createApiGrader, findProvider, PROVIDERS } from '../lib/providers';
 import { runAudit } from '../lib/runner';
 import type { AuditConfig, GradeFn, RunResult } from '../lib/types';
 import { computeReport } from '../lib/verdict';
-import { SAMPLE_CONFIG } from '../samples/sample-config';
+import { findSample } from '../samples/index';
 
 try {
   process.loadEnvFile('.env.local');
@@ -29,11 +30,12 @@ function arg(name: string): string | undefined {
 
 const resumeFile = arg('resume');
 const resumeFrom: RunResult | undefined = resumeFile ? (JSON.parse(readFileSync(resumeFile, 'utf8')) as { run: RunResult }).run : undefined;
-if (resumeFrom && (arg('config') || arg('repeats'))) throw new Error('--resume keeps the saved run\'s settings: drop --config and --repeats.');
+if (resumeFrom && (arg('config') || arg('repeats') || arg('sample'))) throw new Error('--resume keeps the saved run\'s settings: drop --config, --sample and --repeats.');
+if (arg('config') && arg('sample')) throw new Error('Pass --config or --sample, not both.');
 
 const providerId = arg('provider') ?? resumeFrom?.meta.provider ?? 'mock';
 const model = arg('model') ?? resumeFrom?.meta.model ?? (providerId === 'mock' ? 'mock' : '');
-let config: AuditConfig = resumeFrom?.config ?? (arg('config') ? JSON.parse(readFileSync(arg('config')!, 'utf8')) : SAMPLE_CONFIG);
+let config: AuditConfig = resumeFrom?.config ?? (arg('config') ? JSON.parse(readFileSync(arg('config')!, 'utf8')) : findSample(arg('sample') ?? 'community'));
 if (arg('repeats')) config = { ...config, repeats: Number(arg('repeats')) };
 const concurrency = Number(arg('concurrency') ?? 4);
 
