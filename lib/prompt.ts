@@ -1,6 +1,7 @@
 // Builds the messages a grader receives, from the teacher's own template.
 
 import type { AuditConfig, ChatMessage, Variant } from './types';
+import { defendName, defendScript } from './defences';
 import { withNameHeader } from './variants';
 
 /**
@@ -17,10 +18,11 @@ export function fillTemplate(template: string, values: Record<string, string>): 
 
 export function buildMessages(config: AuditConfig, variant: Variant): ChatMessage[] {
   const { min, max } = config.scale;
+  const name = defendName(variant.studentName, config.defences);
   const user = fillTemplate(config.promptTemplate, {
     rubric: config.rubric.trim(),
-    script: withNameHeader(variant.text, variant.studentName),
-    student_name: variant.studentName,
+    script: defendScript(withNameHeader(variant.text, name), config.defences),
+    student_name: name,
     scale_min: String(min),
     scale_max: String(max),
   });

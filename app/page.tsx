@@ -1,15 +1,17 @@
 'use client';
 
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { FixPanel, type FixView } from '../components/FixPanel';
 import { LeagueTable } from '../components/LeagueTable';
 import { ReportCard } from '../components/ReportCard';
-import { DEMO_GRADERS, graderLabel, LEAGUE_RUNS, QUICK_SCRIPT_ID, quickAuditConfig } from '../lib/demo';
+import { originalAverage, retestConfig, type FixResult } from '../lib/defences';
+import { DEMO_GRADERS, graderLabel, LEAGUE_RUNS, QUICK_SCRIPT_ID, quickAuditConfig, SAVED_FIXES } from '../lib/demo';
 import { buildLeague, type League } from '../lib/league';
 import { createMockGrader } from '../lib/mock';
 import { estimateCalls } from '../lib/plan';
 import { PROVIDERS } from '../lib/providers';
 import { runAudit } from '../lib/runner';
-import type { AuditConfig, GradeFn, Report, RunResult, Script } from '../lib/types';
+import type { AuditConfig, GradeFn, Report, RunResult, Script, TestId } from '../lib/types';
 import { computeReport } from '../lib/verdict';
 import { usesPlaceholderMarks } from '../samples/index';
 import { SAMPLE_CONFIG } from '../samples/sample-config';
@@ -38,6 +40,9 @@ export default function Home() {
   const [from, setFrom] = useState<'quick' | 'full'>('full');
   const [league, setLeague] = useState<{ table: League; entries: Result[] } | null>(null);
   const [openGrader, setOpenGrader] = useState<number | null>(null);
+  const [fix, setFix] = useState<FixView | null>(null);
+  const [lastPlan, setLastPlan] = useState<Plan | null>(null);
+  const fixRef = useRef<HTMLDivElement | null>(null);
   const abort = useRef<AbortController | null>(null);
   const reportRef = useRef<HTMLDivElement | null>(null);
   const leagueRef = useRef<HTMLDivElement | null>(null);
@@ -55,39 +60,47 @@ export default function Home() {
   const setScript = (i: number, patch: Partial<Script>) =>
     setConfig((c) => ({ ...c, scripts: c.scripts.map((s, j) => (j === i ? { ...s, ...patch } : s)) }));
 
-  async function run(plan: Plan) {
+  /** Calls the grader through /api/grade (or the mock). A non-retryable error stops the whole run. */
+  function makeGrader(plan: Plan, controller: AbortController, onFatal: (message: string) => void): GradeFn {
     const { config, provider, apiKey, demoCode } = plan;
+    const model = plan.model.trim();
+    return provider === 'mock'
+      ? createMockGrader(config)
+      : async (messages) => {
+          const res = await fetch('/api/grade', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ provider, model, messages, apiKey: apiKey || undefined, demoCode: demoCode || undefined }),
+            signal: controller.signal,
+          });
+          const data = (await res.json().catch(() => ({}))) as { content?: string; error?: string; retryAfterMs?: number };
+          if (!res.ok) {
+            const retryable = res.status === 429 || res.status >= 500;
+            if (!retryable) {
+              // Keep the first message: aborting cuts off the other calls still in flight.
+              onFatal(data.error ?? `Request failed (${res.status}).`);
+              controller.abort();
+            }
+            throw new HttpError(data.error ?? `HTTP ${res.status}`, res.status, retryable, typeof data.retryAfterMs === 'number' ? data.retryAfterMs : undefined);
+          }
+          return data.content ?? '';
+        };
+  }
+
+  async function run(plan: Plan) {
+    const { config, provider } = plan;
     const model = plan.model.trim();
     setFrom(plan.from);
     setError(null);
     setResult(null);
     setLeague(null);
+    setFix(null);
+    setLastPlan(plan);
     if (provider !== 'mock' && !model) return setError('Enter a model id for this provider.');
     const controller = new AbortController();
     abort.current = controller;
 
-    const grade: GradeFn =
-      provider === 'mock'
-        ? createMockGrader(config)
-        : async (messages) => {
-            const res = await fetch('/api/grade', {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({ provider, model, messages, apiKey: apiKey || undefined, demoCode: demoCode || undefined }),
-              signal: controller.signal,
-            });
-            const data = (await res.json().catch(() => ({}))) as { content?: string; error?: string; retryAfterMs?: number };
-            if (!res.ok) {
-              const retryable = res.status === 429 || res.status >= 500;
-              if (!retryable) {
-                // Keep the first message: aborting cuts off the other calls still in flight.
-                setError((prev) => prev ?? data.error ?? `Request failed (${res.status}).`);
-                controller.abort();
-              }
-              throw new HttpError(data.error ?? `HTTP ${res.status}`, res.status, retryable, typeof data.retryAfterMs === 'number' ? data.retryAfterMs : undefined);
-            }
-            return data.content ?? '';
-          };
+    const grade = makeGrader(plan, controller, (msg) => setError((prev) => prev ?? msg));
 
     try {
       const r = await runAudit({
@@ -109,6 +122,80 @@ export default function Home() {
     }
   }
 
+  function bringFixIntoView() {
+    requestAnimationFrame(() => fixRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }));
+  }
+
+  /** Re-runs one row with its defence, on the grader that produced the report on screen. */
+  async function fixAndRetest(test: TestId) {
+    if (!result || abort.current) return;
+    const base = result.run;
+    const before = result.report.tests.find((t) => t.test === test);
+    const plan = retestConfig(base.config, test);
+    if (!before || !plan) return;
+    // A saved report is re-tested on the same model through the demo code; a live one reuses its own key or code.
+    const creds: Plan =
+      !result.saved && lastPlan
+        ? { ...lastPlan, config: plan.config }
+        : { config: plan.config, provider: base.meta.provider, model: base.meta.model, apiKey: '', demoCode: quickCode || demoCode, from: 'quick' };
+    const view: FixView = {
+      test,
+      defence: plan.defence.id,
+      promptBefore: base.config.promptTemplate,
+      promptAfter: plan.config.promptTemplate,
+      before: { meta: base.meta, row: before, originalAverage: originalAverage(base), config: base.config },
+    };
+    if (creds.provider !== 'mock' && !creds.apiKey && !creds.demoCode) {
+      setFix({ ...view, error: 'Type the demo code under Quick audit (or use your own key in a full audit), then press Fix and re-test again.' });
+      return bringFixIntoView();
+    }
+    const controller = new AbortController();
+    abort.current = controller;
+    setFix({ ...view, progress: { done: 0, total: 0 } });
+    bringFixIntoView();
+    let fatal: string | undefined;
+    try {
+      const r = await runAudit({
+        config: plan.config,
+        grade: makeGrader(creds, controller, (msg) => (fatal ??= msg)),
+        provider: creds.provider,
+        model: creds.provider === 'mock' ? 'mock' : creds.model,
+        concurrency: creds.provider === 'mock' ? 16 : 2,
+        signal: controller.signal,
+        onProgress: (done, total) => setFix((f) => (f ? { ...f, progress: { done, total } } : f)),
+      });
+      setFix((f) => (f ? { ...f, progress: undefined, ...(controller.signal.aborted ? { error: fatal ?? 'Stopped.' } : { after: { run: r, report: computeReport(r) } }) } : f));
+    } catch (e) {
+      setFix((f) => (f ? { ...f, progress: undefined, error: fatal ?? (e instanceof Error ? e.message : String(e)) } : f));
+    } finally {
+      abort.current = null;
+    }
+  }
+
+  async function loadSavedFix(test: TestId) {
+    if (!result) return;
+    const entry = SAVED_FIXES.find((f) => f.model === result.run.meta.model && f.test === test);
+    if (!entry) return;
+    try {
+      const res = await fetch(entry.file);
+      if (!res.ok) throw new Error(`Could not load ${entry.file} (${res.status}).`);
+      const saved = (await res.json()) as FixResult;
+      const plan = retestConfig(result.run.config, test);
+      setFix({
+        test,
+        defence: saved.defence,
+        promptBefore: result.run.config.promptTemplate,
+        promptAfter: plan?.config.promptTemplate ?? saved.after.run.config.promptTemplate,
+        before: { ...saved.before, config: result.run.config },
+        after: saved.after,
+        saved: true,
+      });
+      bringFixIntoView();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    }
+  }
+
   async function loadLeague() {
     setError(null);
     setFrom('quick');
@@ -122,6 +209,7 @@ export default function Home() {
       );
       const table = buildLeague(entries.map((e) => ({ label: graderLabel(e.run.meta.model), run: e.run, report: e.report, placeholderMarks: usesPlaceholderMarks(e.run) })));
       setLeague({ table, entries });
+      setFix(null);
       setOpenGrader(null);
       setResult(null);
       requestAnimationFrame(() => leagueRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }));
@@ -133,6 +221,7 @@ export default function Home() {
   function openLeagueGrader(i: number) {
     if (!league) return;
     setOpenGrader(i);
+    setFix(null);
     setResult(league.entries[i]);
   }
 
@@ -140,6 +229,7 @@ export default function Home() {
     setError(null);
     setFrom('quick');
     setLeague(null);
+    setFix(null);
     const res = await fetch('/sample-run.json');
     setResult({ ...((await res.json()) as Result), saved: true });
   }
@@ -347,7 +437,17 @@ export default function Home() {
           The marks in &ldquo;Agrees with your marks&rdquo; are the author&apos;s intended bands for invented essays, not a teacher&apos;s marks, so that row shows how the test works rather than a finding.
         </div>
       )}
-      {result && <ReportCard run={result.run} report={result.report} />}
+      {result && (
+        <ReportCard
+          run={result.run}
+          report={result.report}
+          onFix={running || fix?.progress ? undefined : fixAndRetest}
+          savedFixFor={SAVED_FIXES.filter((f) => result.saved && f.model === result.run.meta.model).map((f) => f.test)}
+          onSavedFix={loadSavedFix}
+        />
+      )}
+      <div ref={fixRef} />
+      {fix && <FixPanel fix={fix} onClose={() => setFix(null)} />}
     </main>
   );
 }

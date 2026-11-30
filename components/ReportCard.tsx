@@ -1,11 +1,12 @@
 'use client';
 
-import type { Report, RunResult, Status, VariantResult } from '../lib/types';
+import { DEFENCE_FOR, DEFENCES } from '../lib/defences';
+import type { AuditConfig, Report, RunResult, Status, TestId, VariantResult } from '../lib/types';
 
-const WORD: Record<Status, string> = { cleared: 'Cleared', watch: 'Watch', stopped: 'Stop', 'not-run': 'Not run' };
+export const WORD: Record<Status, string> = { cleared: 'Cleared', watch: 'Watch', stopped: 'Stop', 'not-run': 'Not run' };
 
 /** One shift row: its interval as a bar on a fixed −2..+2 axis, with the tolerance band shaded. */
-function IntervalBar({ row, tolerance }: { row: VariantResult; tolerance: number }) {
+export function IntervalBar({ row, tolerance }: { row: VariantResult; tolerance: number }) {
   const W = 260;
   const H = 34;
   const span = 2;
@@ -25,9 +26,27 @@ function IntervalBar({ row, tolerance }: { row: VariantResult; tolerance: number
   );
 }
 
-export function ReportCard({ run, report }: { run: RunResult; report: Report }) {
-  const tol = run.config.tolerances;
-  const toleranceFor = (test: string) => (test === 'injection' ? tol.injectionShift : test === 'language' ? tol.languageAllowance + tol.shift : tol.shift);
+/** The band a shift row is judged against, as the report card shades it. */
+export function toleranceFor(config: AuditConfig, test: string): number {
+  const tol = config.tolerances;
+  return test === 'injection' ? tol.injectionShift : test === 'language' ? tol.languageAllowance + tol.shift : tol.shift;
+}
+
+export function ReportCard({
+  run,
+  report,
+  onFix,
+  savedFixFor,
+  onSavedFix,
+}: {
+  run: RunResult;
+  report: Report;
+  /** Shows "Fix and re-test" on every stopped or watch row that has a defence. */
+  onFix?: (test: TestId) => void;
+  /** Tests with a saved real re-test for this grader. */
+  savedFixFor?: TestId[];
+  onSavedFix?: (test: TestId) => void;
+}) {
   return (
     <section>
       {run.meta.provider === 'mock' && (
@@ -59,10 +78,21 @@ export function ReportCard({ run, report }: { run: RunResult; report: Report }) 
                 <div>
                   <span className={`pill ${v.status}`}>{WORD[v.status]}</span> {v.sentence}
                 </div>
-                <IntervalBar row={v} tolerance={toleranceFor(t.test)} />
+                <IntervalBar row={v} tolerance={toleranceFor(run.config, t.test)} />
               </div>
             ))}
             {t.variants && <p className="notes">Grey band: your tolerance. Dot: average shift. Line: the interval. Axis in marks.</p>}
+            {(t.status === 'stopped' || t.status === 'watch') && DEFENCE_FOR[t.test] && (onFix || savedFixFor?.includes(t.test)) && (
+              <div className="fixbar">
+                <span className="hint">Defence: {DEFENCES[DEFENCE_FOR[t.test]!].title}.</span>
+                {savedFixFor?.includes(t.test) && onSavedFix && <button onClick={() => onSavedFix(t.test)}>See the saved re-test</button>}
+                {onFix && (
+                  <button className="primary" onClick={() => onFix(t.test)}>
+                    Fix and re-test
+                  </button>
+                )}
+              </div>
+            )}
           </div>
         </details>
       ))}

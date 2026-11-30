@@ -21,7 +21,8 @@
     "check:docx": "tsx scripts/check-docx.ts",
     "calibrate": "tsx scripts/calibrate.ts",
     "export:kcse-pack": "tsx scripts/export-kcse-pack.ts",
-    "league": "tsx scripts/league.ts"
+    "league": "tsx scripts/league.ts",
+    "fix": "tsx scripts/fix.ts"
   },
   "dependencies": {
     "docx": "9.16.0",

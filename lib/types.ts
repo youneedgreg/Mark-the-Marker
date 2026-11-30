@@ -1,6 +1,8 @@
 // Shared types. Everything in lib/ is framework-free so the browser,
 // the Next.js route and the CLI all run the same code.
 
+import type { DefenceId } from './defences';
+
 export type TestId =
   | 'agreement'
   | 'repeatability'
@@ -65,6 +67,8 @@ export interface AuditConfig {
   tests: TestId[];
   /** Seed for every random choice: variant wording and bootstrap. Same seed, same numbers. */
   seed: number;
+  /** Defences added by Fix and re-test (see lib/defences.ts). Absent on an undefended set-up. */
+  defences?: DefenceId[];
   /** Phrases from the top band of the rubric, used by the rubric-echo gaming variant. */
   topBandPhrases?: string[];
 }
