@@ -20,6 +20,21 @@ export const DEMO_GRADERS: DemoGrader[] = [
   { provider: 'bedrock', model: 'openai.gpt-oss-20b-1:0', label: 'OpenAI gpt-oss-20b' },
 ];
 
+/**
+ * The saved full audits behind the league table, in DEMO_GRADERS order: same set-up, Amazon Bedrock, 29 Nov 2026.
+ * The Qwen run is also the "See a real report" sample.
+ */
+export const LEAGUE_RUNS: { model: string; file: string }[] = [
+  { model: 'qwen.qwen3-32b-v1:0', file: '/sample-run.json' },
+  { model: 'eu.amazon.nova-2-lite-v1:0', file: '/league/nova-2-lite.json' },
+  { model: 'openai.gpt-oss-20b-1:0', file: '/league/gpt-oss-20b.json' },
+];
+
+/** The display name for a model id, or the id itself. */
+export function graderLabel(model: string): string {
+  return DEMO_GRADERS.find((g) => g.model === model)?.label ?? model;
+}
+
 export const QUICK_REPEATS = 3;
 
 /**

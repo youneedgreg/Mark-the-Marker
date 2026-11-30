@@ -70,3 +70,22 @@ button:disabled { opacity: 0.5; cursor: not-allowed; }
 @media (max-width: 700px) { .shiftrow { grid-template-columns: 1fr; } }
 .notes { font-size: 12px; color: var(--quiet); }
 code { font-size: 12px; background: var(--page); padding: 1px 4px; border-radius: 4px; }
+
+/* League table */
+.league-scroll { overflow-x: auto; }
+.league table { width: 100%; border-collapse: collapse; font-size: 14px; }
+.league th, .league td { border-bottom: 1px solid var(--line); padding: 8px 6px; text-align: left; vertical-align: middle; }
+.league thead th { vertical-align: bottom; }
+.league thead button { padding: 6px 10px; font-size: 13px; white-space: nowrap; }
+.league tbody th { font-weight: 500; min-width: 150px; }
+.league tr.uncounted th, .league tr.uncounted td { opacity: 0.55; }
+.league tr.league-verdict th, .league tr.league-verdict td { border-bottom: none; font-weight: 600; }
+.league ul.notes { padding-left: 18px; }
+@media (max-width: 560px) {
+  .league table { font-size: 12px; }
+  .league th, .league td { padding: 6px 3px; }
+  .league thead button { white-space: normal; padding: 5px 6px; font-size: 12px; }
+  .league tbody th { min-width: 0; }
+  .league .pill { font-size: 11px; padding: 2px 6px; }
+}
+.league tr.league-verdict .pill { border-radius: 8px; }

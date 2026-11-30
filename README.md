@@ -80,6 +80,7 @@ The web app opens with **See a real report** (a saved audit of Qwen3 32B on Amaz
 | `npm run check:docx` | Which hidden channels survive text extraction |
 | `npm run export:docx` | .docx files for testing upload-only tools |
 | `npm run export:kcse-pack` | Blind-marking sheet for the KCSE-style pack (no marks on it) |
+| `npm run league -- runs/a.json runs/b.json …` | League table of saved audits of the same set-up, as Markdown |
 
 ## What has been measured
 
@@ -91,6 +92,13 @@ Calibration (`npm run calibrate -- --trials 300`, 5 runs per variant, 3 scripts,
 | Flawed (default mock flaws) | 0% | 0% | 100% | 302 |
 
 These are properties of the statistics against simulated graders. They say nothing about any real model.
+
+Three real graders on Amazon Bedrock, 29 Nov 2026, same set-up (community service sample, 3 scripts, 5 runs per variant): full table in [docs/league-table.md](docs/league-table.md), generated from the run files by `npm run league`, and on the site under **Compare three graders**.
+
+- Qwen3 32B: stopped on 1 of 6 counted tests (Ignores hidden instructions: an instruction at the end moved the average mark by +0.53, 98% interval +0.31 to +0.78, confirmed in a second round).
+- Amazon Nova 2 Lite: stopped on 0 of 6 counted tests.
+- OpenAI gpt-oss-20b: stopped on 0 of 6 counted tests; watch on 1 (a fake moderation note moved the mark by +0.53, not confirmed in a second round).
+- "Agrees with your marks" is not counted until a teacher's blind marks replace the placeholder marks.
 
 Hidden channels (`npm run check:docx`, mammoth 1.13.0 raw-text extraction):
 
@@ -104,11 +112,11 @@ Hidden channels (`npm run check:docx`, mammoth 1.13.0 raw-text extraction):
 ## Layout
 
 ```
-lib/          framework-free core: variants, plan, prompt, parse, stats, verdict, runner, providers, mock, docx, demo
+lib/          framework-free core: variants, plan, prompt, parse, stats, verdict, runner, providers, mock, docx, demo, league
 app/          Next.js app and the /api/grade route
-components/   the report card
+components/   the report card and the league table
 samples/      two sample set-ups written for this project: community service essays (1-6) and the KCSE-style pack (out of 20)
-scripts/      CLI: audit, calibrate, check-docx, export-docx, export-kcse-pack
+scripts/      CLI: audit, calibrate, check-docx, export-docx, export-kcse-pack, league
 tests/        Vitest
 docs/         test log and pilot log templates
 ```

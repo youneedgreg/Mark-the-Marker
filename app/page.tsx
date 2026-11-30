@@ -1,27 +1,22 @@
 'use client';
 
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { LeagueTable } from '../components/LeagueTable';
 import { ReportCard } from '../components/ReportCard';
-import { DEMO_GRADERS, QUICK_SCRIPT_ID, quickAuditConfig } from '../lib/demo';
+import { DEMO_GRADERS, graderLabel, LEAGUE_RUNS, QUICK_SCRIPT_ID, quickAuditConfig } from '../lib/demo';
+import { buildLeague, type League } from '../lib/league';
 import { createMockGrader } from '../lib/mock';
 import { estimateCalls } from '../lib/plan';
 import { PROVIDERS } from '../lib/providers';
 import { runAudit } from '../lib/runner';
 import type { AuditConfig, GradeFn, Report, RunResult, Script } from '../lib/types';
 import { computeReport } from '../lib/verdict';
+import { usesPlaceholderMarks } from '../samples/index';
 import { SAMPLE_CONFIG } from '../samples/sample-config';
 
 type Result = { run: RunResult; report: Report; saved?: boolean };
 
 type Plan = { config: AuditConfig; provider: string; model: string; apiKey: string; demoCode: string; from: 'quick' | 'full' };
-
-/** True when every script in the run is a sample essay with its placeholder mark unchanged. */
-function usesSampleMarks(run: RunResult): boolean {
-  return run.config.scripts.every((s) => {
-    const sample = SAMPLE_CONFIG.scripts.find((x) => x.id === s.id);
-    return sample !== undefined && sample.text === s.text && sample.teacherMark === s.teacherMark;
-  });
-}
 
 class HttpError extends Error {
   constructor(message: string, readonly status: number, readonly retryable: boolean, readonly retryAfterMs?: number) {
@@ -41,8 +36,11 @@ export default function Home() {
   const [quickModel, setQuickModel] = useState(DEMO_GRADERS[0].model);
   const [quickCode, setQuickCode] = useState('');
   const [from, setFrom] = useState<'quick' | 'full'>('full');
+  const [league, setLeague] = useState<{ table: League; entries: Result[] } | null>(null);
+  const [openGrader, setOpenGrader] = useState<number | null>(null);
   const abort = useRef<AbortController | null>(null);
   const reportRef = useRef<HTMLDivElement | null>(null);
+  const leagueRef = useRef<HTMLDivElement | null>(null);
 
   // Bring a finished report into view: the page is long and the buttons sit far above it.
   useEffect(() => {
@@ -63,6 +61,7 @@ export default function Home() {
     setFrom(plan.from);
     setError(null);
     setResult(null);
+    setLeague(null);
     if (provider !== 'mock' && !model) return setError('Enter a model id for this provider.');
     const controller = new AbortController();
     abort.current = controller;
@@ -110,9 +109,37 @@ export default function Home() {
     }
   }
 
+  async function loadLeague() {
+    setError(null);
+    setFrom('quick');
+    try {
+      const entries = await Promise.all(
+        LEAGUE_RUNS.map(async (r) => {
+          const res = await fetch(r.file);
+          if (!res.ok) throw new Error(`Could not load ${r.file} (${res.status}).`);
+          return { ...((await res.json()) as Result), saved: true };
+        }),
+      );
+      const table = buildLeague(entries.map((e) => ({ label: graderLabel(e.run.meta.model), run: e.run, report: e.report, placeholderMarks: usesPlaceholderMarks(e.run) })));
+      setLeague({ table, entries });
+      setOpenGrader(null);
+      setResult(null);
+      requestAnimationFrame(() => leagueRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }));
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    }
+  }
+
+  function openLeagueGrader(i: number) {
+    if (!league) return;
+    setOpenGrader(i);
+    setResult(league.entries[i]);
+  }
+
   async function loadSample() {
     setError(null);
     setFrom('quick');
+    setLeague(null);
     const res = await fetch('/sample-run.json');
     setResult({ ...((await res.json()) as Result), saved: true });
   }
@@ -155,6 +182,12 @@ export default function Home() {
             See a real report
           </button>{' '}
           <span className="hint">A saved audit of a real model. No key, no waiting.</span>
+        </p>
+        <p>
+          <button onClick={loadLeague} disabled={running}>
+            Compare three graders
+          </button>{' '}
+          <span className="hint">Three saved full audits side by side: Qwen3 32B, Nova 2 Lite and gpt-oss-20b on Amazon Bedrock.</span>
         </p>
         <h3>Quick audit</h3>
         <p className="hint">
@@ -301,13 +334,15 @@ export default function Home() {
         {from === 'full' && status}
       </div>
 
+      <div ref={leagueRef} />
+      {league && <LeagueTable league={league.table} onOpen={openLeagueGrader} open={openGrader} />}
       <div ref={reportRef} />
       {result?.saved && (
         <div className="banner">
           A saved run, not a live one: {result.run.meta.model} on {result.run.meta.provider === 'bedrock' ? 'Amazon Bedrock' : result.run.meta.provider}, {result.run.meta.startedAt.slice(0, 10)}.
         </div>
       )}
-      {result && usesSampleMarks(result.run) && (
+      {result && usesPlaceholderMarks(result.run) && (
         <div className="banner">
           The marks in &ldquo;Agrees with your marks&rdquo; are the author&apos;s intended bands for invented essays, not a teacher&apos;s marks, so that row shows how the test works rather than a finding.
         </div>
