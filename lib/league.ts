@@ -59,6 +59,7 @@ function setupKey(c: AuditConfig): string {
     tolerances: c.tolerances,
     tests: c.tests,
     seed: c.seed,
+    defences: c.defences ?? [],
   });
 }
 
@@ -78,7 +79,7 @@ export function buildLeague(entries: LeagueEntry[]): League {
   const key = setupKey(entries[0].run.config);
   for (const e of entries.slice(1)) {
     if (setupKey(e.run.config) !== key) {
-      throw new Error(`${e.label} was audited with a different set-up (rubric, prompt, scripts, marks, runs, names, tolerances, tests or seed). Only identical set-ups can be compared.`);
+      throw new Error(`${e.label} was audited with a different set-up (rubric, prompt, scripts, marks, runs, names, tolerances, tests, seed or defences). Only identical set-ups can be compared.`);
     }
   }
 
