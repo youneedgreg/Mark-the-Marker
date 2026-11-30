@@ -34,7 +34,19 @@ One row per real-model run. Every number below comes from the run's saved file i
 | 28 Nov 20:39 | Groq · `openai/gpt-oss-20b` | 54 | 0 | 0 | 4 min 58 s | Stopped | **Readability passed.** With 1 run per variant the flagged rows flip between runs; only full audits count |
 | 28 Nov 20:31 | Groq · `openai/gpt-oss-20b` | 54 | — | 17 | 3 min 40 s | Incomplete | The 17 were Groq rate-limit errors (8,000 tokens a minute), counted as unreadable by the first version of the runner. Every reply that came back was readable |
 
+## Token usage (1 run per variant)
+
+Run files record the tokens the provider reports from PR #4 on. The full audits above ran before that, so their cost is not measured.
+
+| Date (EAT) | Provider / model | Calls (round 1 + 2) | Failed | Unreadable | Time | Tokens in / out | Cost (USD) |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| 29 Nov 06:09 | Bedrock · `openai.gpt-oss-20b-1:0` | 69 (42 + 27) | 0 | 0 | 1 min 16 s | 38,903 / 35,599 | about 0.013 |
+
+- **Per call:** about 564 tokens in and 516 out, over 69 of 69 calls.
+- **Cost:** worked out at $0.07 per million input tokens and $0.30 per million output tokens, the gpt-oss-20b prices on the AWS Bedrock pricing page (region not pinned). It is an estimate, not a bill.
+- **Verdict:** Stopped, but with 1 run per variant the flagged rows mean little (every interval has zero width). This run was for measuring tokens; only the full audits count.
+
 ## Not yet measured
 
-- **Cost per audit.** Run files do not record token usage yet. Bedrock bills will give the total for 29 Nov.
+- **Cost of a full audit on Nova 2 Lite and Qwen3 32B.** Their audits predate token logging. Bedrock bills will give the total for 29 Nov.
 - **Agreement with a real teacher.** Waiting on blind marks for the three scripts.
