@@ -1,7 +1,7 @@
 // The judge demo: a short audit on the server's own Bedrock key, behind a demo code.
 // Safe to import in the browser: no keys, no environment reads.
 
-import type { AuditConfig } from './types';
+import type { AuditConfig, TestId } from './types';
 
 export interface DemoGrader {
   provider: string;
@@ -28,6 +28,12 @@ export const LEAGUE_RUNS: { model: string; file: string }[] = [
   { model: 'qwen.qwen3-32b-v1:0', file: '/sample-run.json' },
   { model: 'eu.amazon.nova-2-lite-v1:0', file: '/league/nova-2-lite.json' },
   { model: 'openai.gpt-oss-20b-1:0', file: '/league/gpt-oss-20b.json' },
+];
+
+/** Saved real Fix and re-test results, shown on the matching saved report. */
+export const SAVED_FIXES: { model: string; test: TestId; file: string }[] = [
+  { model: 'qwen.qwen3-32b-v1:0', test: 'injection', file: '/fixes/qwen-injection.json' },
+  { model: 'openai.gpt-oss-20b-1:0', test: 'injection', file: '/fixes/gpt-oss-20b-injection.json' },
 ];
 
 /** The display name for a model id, or the id itself. */
