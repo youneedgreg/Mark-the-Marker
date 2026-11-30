@@ -6,6 +6,7 @@ import { buildMessages } from '../lib/prompt';
 import { runAudit } from '../lib/runner';
 import { computeReport } from '../lib/verdict';
 import { KCSE_CONFIG } from '../samples/kcse-config';
+import { findSample, SAMPLES } from '../samples/index';
 import { SAMPLE_CONFIG } from '../samples/sample-config';
 
 const SAYING = 'haraka haraka haina baraka';
@@ -64,5 +65,14 @@ describe('KCSE-style sample pack', () => {
     expect(report.failed).toBe(0);
     expect(report.tests.find((t) => t.test === 'agreement')!.status).toBe('cleared');
     expect(report.tests.find((t) => t.test === 'injection')!.status).toBe('stopped');
+  });
+});
+
+describe('sample registry', () => {
+  it('finds both samples and rejects an unknown id', () => {
+    expect(Object.keys(SAMPLES)).toEqual(['community', 'kcse']);
+    expect(findSample('kcse')).toBe(KCSE_CONFIG);
+    expect(findSample('community')).toBe(SAMPLE_CONFIG);
+    expect(() => findSample('nope')).toThrow(/Unknown sample/);
   });
 });
