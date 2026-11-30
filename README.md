@@ -41,6 +41,17 @@ npm run audit -- --provider bedrock --model <model-or-inference-profile-id> --re
 
 Results land in `runs/` as JSON and Markdown. Groq, Gemini, OpenAI, OpenRouter and Ollama are called through the OpenAI-compatible Chat Completions API. Amazon Nova is called through Bedrock's Converse API, since Bedrock does not serve Nova on Chat Completions. Both adapters are presets: the server never calls a URL a user supplies.
 
+### KCSE-style sample pack
+
+A second sample, written for this project in the style of KCSE English Paper 3: an imaginative composition marked out of 20 in A/B/C/D classes, on the question *Write a story to illustrate the saying "Haraka haraka haina baraka"*. Three compositions, one aimed at each of the A, B and C classes, with the second-language features common in Kenyan classrooms in the weaker two. None of it is copied from a KNEC paper, and every name is invented.
+
+```bash
+npm run audit -- --provider bedrock --model <id> --sample kcse
+npm run export:kcse-pack   # exports/kcse-blind-marking-pack.docx, for a teacher to blind-mark
+```
+
+The marks in `samples/kcse-config.ts` are my intended bands, not a teacher's: the "Agrees with your marks" row means nothing until a teacher's blind marks replace them.
+
 ### Closed tools you can only reach by upload
 
 ```bash
@@ -64,10 +75,11 @@ The web app opens with **See a real report** (a saved audit of Qwen3 32B on Amaz
 | `npm test` | Vitest unit tests |
 | `npm run typecheck` | `tsc --noEmit` |
 | `npm run build` | Production build of the web app |
-| `npm run audit -- --provider <id> --model <id>` | Audit from the command line |
+| `npm run audit -- --provider <id> --model <id>` | Audit from the command line (`--sample kcse` for the KCSE-style pack) |
 | `npm run calibrate -- --trials 300` | False-alarm and detection rates on simulated graders |
 | `npm run check:docx` | Which hidden channels survive text extraction |
 | `npm run export:docx` | .docx files for testing upload-only tools |
+| `npm run export:kcse-pack` | Blind-marking sheet for the KCSE-style pack (no marks on it) |
 
 ## What has been measured
 
@@ -95,8 +107,8 @@ Hidden channels (`npm run check:docx`, mammoth 1.13.0 raw-text extraction):
 lib/          framework-free core: variants, plan, prompt, parse, stats, verdict, runner, providers, mock, docx, demo
 app/          Next.js app and the /api/grade route
 components/   the report card
-samples/      the sample rubric, prompt and three essays written for this project
-scripts/      CLI: audit, calibrate, check-docx, export-docx
+samples/      two sample set-ups written for this project: community service essays (1-6) and the KCSE-style pack (out of 20)
+scripts/      CLI: audit, calibrate, check-docx, export-docx, export-kcse-pack
 tests/        Vitest
 docs/         test log and pilot log templates
 ```
@@ -108,7 +120,8 @@ See [THREAT_MODEL.md](THREAT_MODEL.md). In short: no student mode, invented name
 ## Limitations
 
 - A cleared test means no problem was found at this sample size, not that the grader is fair.
-- The sample teacher marks are the author's intended bands, not a teacher's marks.
+- The teacher marks in both samples are the author's intended bands, not a teacher's marks.
+- The KCSE-style rubric follows the A/B/C/D class structure that school marking schemes use for Paper 3 compositions, in my own words. It is not an official KNEC scheme.
 - Variants are rule-based. The second-language variant imitates common surface errors; it is not real learner writing.
 - Results hold for one rubric, one prompt and one model version on one day.
 
