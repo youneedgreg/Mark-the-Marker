@@ -130,6 +130,23 @@ tests/        Vitest
 docs/         test log and pilot log templates
 ```
 
+```mermaid
+flowchart LR
+  Browser["Browser: variants + report"] --> Route["/api/grade: guards + presets"]
+  Browser --> Lib["Shared lib: plan, stats, verdict"]
+  CLI["CLI audit"] --> Lib
+  Route --> Providers["Bedrock / compatible providers"]
+  Upload[".docx upload"] --> Browser
+  CSV["Manual CSV"] --> Browser
+  Browser --> Certificate["Printable certificate + JSON reopen"]
+```
+
+The browser, `/api/grade` route and CLI share the framework-free `lib/` implementation. API keys are used only for the request and are not stored or logged. The demo route also uses a model allowlist and server-side daily call counter.
+
+### Saved report workflow
+
+Every result can be downloaded as JSON. Use **Reopen a downloaded report** to validate and restore it locally. **Print certificate** creates an A4 marking certificate from the restored or live report; the print view omits setup controls and the detailed report.
+
 ## Privacy and safety
 
 See [THREAT_MODEL.md](THREAT_MODEL.md). In short: no student mode, invented names only, nothing stored on the server, keys never logged, presets only (no free-form URLs).
@@ -142,9 +159,6 @@ See [THREAT_MODEL.md](THREAT_MODEL.md). In short: no student mode, invented name
 - Variants are rule-based. The second-language variant imitates common surface errors; it is not real learner writing.
 - Results hold for one rubric, one prompt and one model version on one day.
 
-## AI assistance
-
-The starter was scaffolded with an AI assistant and then reviewed, run and tested. The commit history shows what changed after that.
 
 ## Licence
 
