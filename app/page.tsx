@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { FixPanel, type FixView } from '../components/FixPanel';
 import { LeagueTable } from '../components/LeagueTable';
 import { ReportCard } from '../components/ReportCard';
+import { DocxUpload } from '../components/DocxUpload';
 import { originalAverage, retestConfig, type FixResult } from '../lib/defences';
 import { DEMO_GRADERS, graderLabel, LEAGUE_RUNS, QUICK_SCRIPT_ID, quickAuditConfig, SAVED_FIXES } from '../lib/demo';
 import { buildLeague, type League } from '../lib/league';
@@ -344,6 +345,7 @@ export default function Home() {
                 Remove
               </button>
             </div>
+            <DocxUpload scriptId={s.id} onUse={(text) => setScript(i, { text })} />
             <textarea value={s.text} onChange={(e) => setScript(i, { text: e.target.value })} />
             <label>Your mark for this script</label>
             <input type="number" value={s.teacherMark ?? ''} onChange={(e) => setScript(i, { teacherMark: e.target.value === '' ? undefined : Number(e.target.value) })} />
