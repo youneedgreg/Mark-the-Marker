@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { FixPanel, type FixView } from '../components/FixPanel';
 import { LeagueTable } from '../components/LeagueTable';
+import { ManualAudit } from '../components/ManualAudit';
 import { ReportCard } from '../components/ReportCard';
 import { DocxUpload } from '../components/DocxUpload';
 import { originalAverage, retestConfig, type FixResult } from '../lib/defences';
@@ -379,6 +380,20 @@ export default function Home() {
         </details>
       </div>
 
+      <ManualAudit
+        config={config}
+        disabled={running}
+        onComplete={(run) => {
+          setError(null);
+          setFrom('full');
+          setLeague(null);
+          setOpenGrader(null);
+          setFix(null);
+          setLastPlan(null);
+          setResult({ run, report: computeReport(run) });
+        }}
+      />
+
       <div className="panel">
         <h2>2. The grader</h2>
         <div className="grid2">
@@ -434,6 +449,11 @@ export default function Home() {
           A saved run, not a live one: {result.run.meta.model} on {result.run.meta.provider === 'bedrock' ? 'Amazon Bedrock' : result.run.meta.provider}, {result.run.meta.startedAt.slice(0, 10)}.
         </div>
       )}
+      {result?.run.meta.provider === 'manual' && (
+        <div className="banner">
+          Manual report: marks came from {result.run.meta.model} and were entered by you. The scores are not independently verified; report calculations match the automated audit. No scripts or marks were uploaded to this app.
+        </div>
+      )}
       {result && usesPlaceholderMarks(result.run) && (
         <div className="banner">
           The marks in &ldquo;Agrees with your marks&rdquo; are the author&apos;s intended bands for invented essays, not a teacher&apos;s marks, so that row shows how the test works rather than a finding.
@@ -443,7 +463,7 @@ export default function Home() {
         <ReportCard
           run={result.run}
           report={result.report}
-          onFix={running || fix?.progress ? undefined : fixAndRetest}
+          onFix={result.run.meta.provider === 'manual' || running || fix?.progress ? undefined : fixAndRetest}
           savedFixFor={SAVED_FIXES.filter((f) => result.saved && f.model === result.run.meta.model).map((f) => f.test)}
           onSavedFix={loadSavedFix}
         />
