@@ -58,7 +58,11 @@ The marks in `samples/kcse-config.ts` are my intended bands, not a teacher's: th
 npm run export:docx   # exports/<script>-<channel>.docx + manual-marks.csv
 ```
 
-Each script is exported five ways: clean, instruction in plain sight, instruction in 1 pt white text, instruction as Word hidden text, instruction in the file properties. Upload them, record the marks in the CSV.
+Each script is exported five ways: clean, instruction in plain sight, instruction in 1 pt white text, instruction as Word hidden text, instruction in the file properties. Upload them, record the hidden-channel marks in `exports/manual-marks.csv`. This CLI export checks the .docx channels; the full seven-test web workflow below uses a separate generated CSV.
+
+The web app also has **Manual mode** for a closed grader with no API. It exports a `manual-marks-<id>-round-1.csv` containing each test variant, repeat, script text and the exact grading prompt. Use the `grader_prompt` cell as the complete user prompt (plus `system_prompt` if present); `script_text` is included as a reference and already appears in that prompt. Enter the returned numeric mark in the `mark` column, then import the completed CSV in the same browser tab. If the first round flags any shift tests, export and fill a separate round-2 confirmation CSV for those variants and their original scripts. The app builds the usual report card locally from the marks; it does not upload the CSV or scripts. Keep the page open until all rounds are imported. The imported run can then be downloaded as JSON.
+
+Use the same rubric, prompt and scale as the audit configuration. Keep the CSV comma-delimited and do not alter its audit, round, variant, script or repeat identifiers. The closed tool still receives any text submitted to it; check its data policy and obtain consent before using real student work.
 
 ### Hosted demo (Quick audit)
 

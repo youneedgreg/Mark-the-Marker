@@ -55,7 +55,7 @@ export function ReportCard({
       <div className={`verdict ${report.verdict}`}>
         <h2>{report.verdictText}</h2>
         <p>
-          {run.config.title} · {run.meta.provider} / {run.meta.model} · {run.config.scripts.length} script{run.config.scripts.length === 1 ? '' : 's'} × {run.config.repeats} runs · {report.calls} calls
+          {run.config.title} · {run.meta.provider} / {run.meta.model} · {run.config.scripts.length} script{run.config.scripts.length === 1 ? '' : 's'} × {run.config.repeats} runs · {report.calls} {run.meta.provider === 'manual' ? 'marks' : 'calls'}
         </p>
       </div>
       {report.tests.map((t) => (

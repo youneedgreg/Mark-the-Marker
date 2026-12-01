@@ -62,6 +62,15 @@ button:disabled { opacity: 0.5; cursor: not-allowed; }
 .docx-text mark.hidden-small-text { background: #d9e7ff; }
 .docx-actions { margin-top: 10px; }
 
+/* Manual marks CSV workflow */
+.manual-audit { border-color: #c8d2ea; }
+.manual-privacy { border-left: 3px solid var(--accent); background: #eef2ff; border-radius: 4px; color: #233d83; font-size: 13px; line-height: 1.5; margin: 10px 0; padding: 9px 11px; }
+.manual-session { border-top: 1px dashed var(--line); margin-top: 12px; padding-top: 8px; }
+.manual-instructions { font-size: 13px; margin-top: 12px; }
+.manual-instructions summary { cursor: pointer; font-weight: 600; }
+.manual-instructions ol { padding-left: 22px; }
+.manual-instructions li { line-height: 1.5; margin: 5px 0; }
+
 .verdict { border-radius: var(--radius); padding: 16px 20px; margin-bottom: 12px; }
 .verdict h2 { font-size: 24px; margin: 0 0 4px; }
 .verdict.cleared { background: var(--good-bg); color: var(--good); }
