@@ -8,6 +8,28 @@ test('opens the saved real report', async ({ page }) => {
   await expect(page.locator('.verdict')).toContainText('qwen.qwen3-32b-v1:0');
 });
 
+test('opens the grader league table', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Compare three graders' }).click();
+  await expect(page.locator('.league')).toBeVisible();
+  await expect(page.locator('.league')).toContainText('Qwen3 32B');
+  await expect(page.locator('.league')).toContainText('Amazon Nova 2 Lite');
+  await expect(page.locator('.league')).toContainText('OpenAI gpt-oss-20b');
+});
+
+test('reopens a downloaded report and exposes the print action', async ({ page }) => {
+  await page.goto('/');
+  await page.getByLabel('Reopen a downloaded report').setInputFiles('public/sample-run.json');
+  await expect(page.getByText('A saved run, not a live one:')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Print certificate' })).toBeEnabled();
+  await expect(page.locator('.certificate')).toBeAttached();
+  await page.evaluate(() => {
+    window.print = () => { document.documentElement.dataset.printRequested = 'true'; };
+  });
+  await page.getByRole('button', { name: 'Print certificate' }).click();
+  await expect(page.locator('html')).toHaveAttribute('data-print-requested', 'true');
+});
+
 test('runs a mocked Quick audit and opens Fix and re-test', async ({ page }) => {
   let gradeRequests = 0;
   await page.route('**/api/grade', async (route) => {

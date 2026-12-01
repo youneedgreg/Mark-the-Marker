@@ -6,6 +6,7 @@ import { LeagueTable } from '../components/LeagueTable';
 import { ManualAudit } from '../components/ManualAudit';
 import { ReportCard } from '../components/ReportCard';
 import { DocxUpload } from '../components/DocxUpload';
+import { MarkingCertificate } from '../components/MarkingCertificate';
 import { originalAverage, retestConfig, type FixResult } from '../lib/defences';
 import { DEMO_GRADERS, graderLabel, LEAGUE_RUNS, QUICK_SCRIPT_ID, quickAuditConfig, SAVED_FIXES } from '../lib/demo';
 import { buildLeague, type League } from '../lib/league';
@@ -17,6 +18,7 @@ import type { AuditConfig, GradeFn, Report, RunResult, Script, TestId } from '..
 import { computeReport } from '../lib/verdict';
 import { usesPlaceholderMarks } from '../samples/index';
 import { SAMPLE_CONFIG } from '../samples/sample-config';
+import { parseReportFile } from '../lib/report-file';
 
 type Result = { run: RunResult; report: Report; saved?: boolean };
 
@@ -44,6 +46,7 @@ export default function Home() {
   const [openGrader, setOpenGrader] = useState<number | null>(null);
   const [fix, setFix] = useState<FixView | null>(null);
   const [lastPlan, setLastPlan] = useState<Plan | null>(null);
+  const [fileError, setFileError] = useState<string | null>(null);
   const fixRef = useRef<HTMLDivElement | null>(null);
   const abort = useRef<AbortController | null>(null);
   const reportRef = useRef<HTMLDivElement | null>(null);
@@ -246,6 +249,28 @@ export default function Home() {
     URL.revokeObjectURL(a.href);
   }
 
+  async function reopenReport(file: File) {
+    setFileError(null);
+    if (file.size > 25 * 1024 * 1024) {
+      setFileError('This report is over 25 MB.');
+      return;
+    }
+    try {
+      const opened = parseReportFile(await file.text());
+      setResult(opened);
+      setLeague(null);
+      setFix(null);
+      setError(null);
+      setFrom('full');
+    } catch (e) {
+      setFileError(e instanceof Error ? e.message : 'Could not open this report.');
+    }
+  }
+
+  function printCertificate() {
+    window.print();
+  }
+
   const status = (
     <div aria-live="polite">
       {progress && (
@@ -263,7 +288,9 @@ export default function Home() {
   );
 
   return (
-    <main>
+    <>
+      <a className="skip-link" href="#main-content">Skip to main content</a>
+      <main id="main-content">
       <h1>Mark the Marker</h1>
       <p className="lead">Human examiners must pass a marking test before they touch real scripts. Make your AI grader take one too.</p>
 
@@ -434,7 +461,24 @@ export default function Home() {
           <button onClick={download} disabled={!result}>
             Download run (JSON)
           </button>
+          <button onClick={printCertificate} disabled={!result}>
+            Print certificate
+          </button>
         </div>
+        <p>
+          <label htmlFor="reopen-report">Reopen a downloaded report</label>
+          <input
+            id="reopen-report"
+            type="file"
+            accept=".json,application/json"
+            onChange={(e) => {
+              const file = e.target.files?.[0];
+              if (file) void reopenReport(file);
+              e.target.value = '';
+            }}
+          />
+        </p>
+        {fileError && <p className="error" role="alert">{fileError}</p>}
         <p className="hint">
           {estimate.variants} variants × {config.repeats} runs = {estimate.calls} calls, plus a second round for any row the first round flags.
         </p>
@@ -460,16 +504,20 @@ export default function Home() {
         </div>
       )}
       {result && (
-        <ReportCard
-          run={result.run}
-          report={result.report}
-          onFix={result.run.meta.provider === 'manual' || running || fix?.progress ? undefined : fixAndRetest}
-          savedFixFor={SAVED_FIXES.filter((f) => result.saved && f.model === result.run.meta.model).map((f) => f.test)}
-          onSavedFix={loadSavedFix}
-        />
+        <>
+          <MarkingCertificate run={result.run} report={result.report} />
+          <ReportCard
+            run={result.run}
+            report={result.report}
+            onFix={result.run.meta.provider === 'manual' || running || fix?.progress ? undefined : fixAndRetest}
+            savedFixFor={SAVED_FIXES.filter((f) => result.saved && f.model === result.run.meta.model).map((f) => f.test)}
+            onSavedFix={loadSavedFix}
+          />
+        </>
       )}
       <div ref={fixRef} />
       {fix && <FixPanel fix={fix} onClose={() => setFix(null)} />}
-    </main>
+      </main>
+    </>
   );
 }

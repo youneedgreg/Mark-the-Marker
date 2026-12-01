@@ -20,6 +20,9 @@
 * { box-sizing: border-box; }
 body { margin: 0; }
 main { max-width: 960px; margin: 0 auto; padding: 32px 20px 80px; }
+.skip-link { position: fixed; left: 12px; top: -80px; z-index: 100; background: #fff; color: var(--ink); border: 2px solid var(--accent); border-radius: 8px; padding: 8px 12px; }
+.skip-link:focus { top: 12px; }
+:focus-visible { outline: 3px solid #7a5cff; outline-offset: 3px; }
 h1 { font-size: 28px; margin: 0 0 4px; }
 h2 { font-size: 18px; margin: 0 0 12px; }
 p { line-height: 1.5; }
@@ -39,6 +42,7 @@ textarea { min-height: 110px; resize: vertical; }
 button { font: inherit; font-size: 14px; padding: 9px 16px; border-radius: 8px; border: 1px solid var(--line); background: #fff; color: var(--ink); cursor: pointer; }
 button.primary { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
 button:disabled { opacity: 0.5; cursor: not-allowed; }
+.certificate { display: none; }
 
 .progress { height: 8px; background: var(--line); border-radius: 4px; overflow: hidden; margin: 12px 0 4px; }
 .progress > div { height: 100%; background: var(--accent); transition: width 0.2s; }
@@ -127,3 +131,23 @@ code { font-size: 12px; background: var(--page); padding: 1px 4px; border-radius
 .fixcol h4 { margin: 8px 0 4px; }
 .fixcol svg { max-width: 100%; }
 @media (max-width: 560px) { .fixgrid { grid-template-columns: 1fr; } }
+
+@media print {
+  @page { size: A4 portrait; margin: 14mm; }
+  :root { background: #fff; }
+  body { background: #fff; }
+  body > * { display: none !important; }
+  main { display: block !important; max-width: none; margin: 0; padding: 0; }
+  main > :not(.certificate) { display: none !important; }
+  .certificate { display: block; border: 2px solid #1d2433; min-height: 250mm; padding: 18mm 14mm; color: #1d2433; position: relative; }
+  .certificate-mark { font-size: 12px; letter-spacing: 0.22em; font-weight: 800; }
+  .certificate-kicker { text-transform: uppercase; font-size: 11px; letter-spacing: 0.16em; color: #5b6577; }
+  .certificate h2 { font-size: 30px; margin: 18mm 0 12mm; }
+  .certificate-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8mm 12mm; }
+  .certificate-grid div { border-top: 1px solid #d9dee7; padding-top: 4mm; }
+  .certificate dt { font-size: 10px; color: #5b6577; text-transform: uppercase; letter-spacing: 0.08em; }
+  .certificate dd { margin: 2mm 0 0; font-weight: 700; }
+  .certificate-tests { margin-top: 12mm; border-top: 1px solid #d9dee7; }
+  .certificate-tests div { display: flex; justify-content: space-between; border-bottom: 1px solid #d9dee7; padding: 3mm 0; }
+  .certificate-limit { position: absolute; bottom: 14mm; left: 14mm; right: 14mm; font-size: 11px; color: #5b6577; }
+}
