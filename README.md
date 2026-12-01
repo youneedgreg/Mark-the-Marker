@@ -25,6 +25,7 @@ Every shift is reported with a bootstrap interval. A row is only **stopped** whe
 ```bash
 npm install
 npm test             # unit tests: variants, parser, statistics, verdicts, mock run, .docx channels
+npm run build && npm run test:e2e  # production-browser smoke tests (Chromium)
 npm run audit:mock   # a full audit against the mock grader, no key needed
 npm run dev          # the web app on http://localhost:3000
 ```
@@ -77,6 +78,7 @@ The web app opens with **See a real report** (a saved audit of Qwen3 32B on Amaz
 | Command | What it does |
 | --- | --- |
 | `npm test` | Vitest unit tests |
+| `npm run test:e2e` | Playwright Chromium smoke tests; run `npm run build` first |
 | `npm run typecheck` | `tsc --noEmit` |
 | `npm run build` | Production build of the web app |
 | `npm run audit -- --provider <id> --model <id>` | Audit from the command line (`--sample kcse` for the KCSE-style pack) |
